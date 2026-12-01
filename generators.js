@@ -1836,17 +1836,1220 @@
     return { seed: seed, questions: questions, durationSec: 35 * 60 };
   }
 
+  /* ---------- Practice-test skills (original questions; structure only) ---------- */
+  const SKILL_META = {
+    "ratio-equivalent": { name: "Equivalent ratios", topic: "ratios-units", domain: "Problem-Solving & Data Analysis", defaultDiff: "easy" },
+    "inequality-remaining": { name: "Minimum additional amount", topic: "inequalities", domain: "Algebra", defaultDiff: "easy" },
+    "quadratic-graph-solutions": { name: "Number of solutions to a quadratic", topic: "quadratics", domain: "Advanced Math", defaultDiff: "medium" },
+    "exp-y-intercept": { name: "Intercepts of a function", topic: "exp-vs-linear", domain: "Advanced Math", defaultDiff: "easy" },
+    "linear-plus-extra": { name: "Linear functions", topic: "linear-word", domain: "Algebra", defaultDiff: "easy" },
+    "linear-graph-solve": { name: "Solving for x given y", topic: "slope-lines", domain: "Algebra", defaultDiff: "easy" },
+    "intercept-meaning": { name: "Interpreting a y-intercept", topic: "slope-lines", domain: "Algebra", defaultDiff: "easy" },
+    "right-trig-tan": { name: "Sine, cosine, and tangent", topic: "right-trig", domain: "Geometry & Trigonometry", defaultDiff: "easy" },
+    "quadratic-profit-vertex": { name: "Interpreting quadratic functions", topic: "quadratics", domain: "Advanced Math", defaultDiff: "easy" },
+    "exotic-equivalent": { name: "Equivalent expressions", topic: "exponents", domain: "Advanced Math", defaultDiff: "easy" },
+    "systems-find-kx": { name: "Systems of equations", topic: "systems", domain: "Algebra", defaultDiff: "easy" },
+    "parallel-at-least-one": { name: "Parallel lines", topic: "linear-equations", domain: "Algebra", defaultDiff: "easy" },
+    "rectangle-area": { name: "Area", topic: "circles", domain: "Geometry & Trigonometry", defaultDiff: "easy" },
+    "perpendicular-slope": { name: "Perpendicular lines", topic: "slope-lines", domain: "Algebra", defaultDiff: "easy" },
+    "vertex-form-min": { name: "Vertex form", topic: "quadratics", domain: "Advanced Math", defaultDiff: "medium" },
+    "percent-up-down": { name: "Percentages", topic: "percentages", domain: "Problem-Solving & Data Analysis", defaultDiff: "medium" },
+    "mean-data": { name: "Mean of a data set", topic: "statistics", domain: "Problem-Solving & Data Analysis", defaultDiff: "easy" },
+    "two-way-probability": { name: "Probability from a table", topic: "probability", domain: "Problem-Solving & Data Analysis", defaultDiff: "easy" },
+    "circle-circumference": { name: "Circumference", topic: "circles", domain: "Geometry & Trigonometry", defaultDiff: "easy" },
+    "similar-side": { name: "Similar triangles", topic: "similar-triangles", domain: "Geometry & Trigonometry", defaultDiff: "easy" },
+    "exponent-simplify": { name: "Exponent rules", topic: "exponents", domain: "Advanced Math", defaultDiff: "easy" },
+    "linear-solve-one": { name: "Linear equations", topic: "linear-equations", domain: "Algebra", defaultDiff: "easy" },
+    "cubic-intercepts-sum": { name: "Intercepts of a function", topic: "functions", domain: "Advanced Math", defaultDiff: "easy" },
+    "sampling-estimate": { name: "Sampling", topic: "statistics", domain: "Problem-Solving & Data Analysis", defaultDiff: "easy" },
+    "unit-ribbon-meters": { name: "Unit conversion", topic: "ratios-units", domain: "Problem-Solving & Data Analysis", defaultDiff: "easy" },
+    "supplementary-angles": { name: "Angle properties", topic: "similar-triangles", domain: "Geometry & Trigonometry", defaultDiff: "easy" },
+    "linear-before-time": { name: "Linear functions", topic: "linear-word", domain: "Algebra", defaultDiff: "easy", flagWeak: true },
+    "no-real-solution-linear": { name: "Number of solutions", topic: "linear-equations", domain: "Algebra", defaultDiff: "easy" },
+    "plug-into-function": { name: "Plugging into a function", topic: "functions", domain: "Advanced Math", defaultDiff: "easy" },
+    "exponential-growth-compound": { name: "Exponential function structure", topic: "exp-vs-linear", domain: "Advanced Math", defaultDiff: "medium" },
+    "percent-inequality": { name: "Inequalities", topic: "inequalities", domain: "Algebra", defaultDiff: "medium" },
+    "circle-chord-right-angle": { name: "Standard form of a circle", topic: "circles", domain: "Geometry & Trigonometry", defaultDiff: "medium", flagWeak: true },
+    "quadratic-cost-items": { name: "Quadratic applications", topic: "quadratics", domain: "Advanced Math", defaultDiff: "medium", flagWeak: true },
+    "function-shift": { name: "Function transformations", topic: "functions", domain: "Advanced Math", defaultDiff: "medium" },
+    "factoring-find-r": { name: "Factoring", topic: "quadratics", domain: "Advanced Math", defaultDiff: "medium", flagWeak: true },
+    "radians-cos": { name: "Radians", topic: "right-trig", domain: "Geometry & Trigonometry", defaultDiff: "medium" },
+    "linear-solve-for-c": { name: "Solving for x given y", topic: "slope-lines", domain: "Algebra", defaultDiff: "medium" },
+    "perpendicular-standard-form": { name: "Perpendicular lines", topic: "slope-lines", domain: "Algebra", defaultDiff: "medium" },
+    "slope-raw-scaled": { name: "Slope", topic: "slope-lines", domain: "Algebra", defaultDiff: "medium", flagWeak: true },
+    "triangle-in-triangle": { name: "Triangle in a triangle", topic: "similar-triangles", domain: "Geometry & Trigonometry", defaultDiff: "medium", flagWeak: true },
+    "custom-regressions": { name: "Custom regressions", topic: "functions", domain: "Advanced Math", defaultDiff: "hard", flagWeak: true },
+    "two-ways-factor": { name: "Two ways to factor", topic: "quadratics", domain: "Advanced Math", defaultDiff: "hard" },
+    "infinite-systems-ratio": { name: "Standard form — infinite solutions", topic: "systems", domain: "Algebra", defaultDiff: "hard" },
+    "extracting-key-info": { name: "Extracting key information", topic: "ratios-units", domain: "Problem-Solving & Data Analysis", defaultDiff: "hard", flagWeak: true }
+  };
+
+  function svgGridFrame(xmin, xmax, ymin, ymax, w, h, pad) {
+    w = w || 320; h = h || 280; pad = pad == null ? 28 : pad;
+    const xs = function (x) { return pad + (x - xmin) / (xmax - xmin) * (w - 2 * pad); };
+    const ys = function (y) { return h - pad - (y - ymin) / (ymax - ymin) * (h - 2 * pad); };
+    let g = '<svg class="q-fig" viewBox="0 0 ' + w + " " + h + '" width="' + w + '" height="' + h + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">';
+    g += '<rect x="0" y="0" width="' + w + '" height="' + h + '" fill="#fff"/>';
+    for (let x = Math.ceil(xmin); x <= xmax; x++) {
+      g += '<line x1="' + xs(x) + '" y1="' + ys(ymin) + '" x2="' + xs(x) + '" y2="' + ys(ymax) + '" stroke="#e4e0d6" stroke-width="1"/>';
+    }
+    for (let y = Math.ceil(ymin); y <= ymax; y++) {
+      g += '<line x1="' + xs(xmin) + '" y1="' + ys(y) + '" x2="' + xs(xmax) + '" y2="' + ys(y) + '" stroke="#e4e0d6" stroke-width="1"/>';
+    }
+    g += '<line x1="' + xs(xmin) + '" y1="' + ys(0) + '" x2="' + xs(xmax) + '" y2="' + ys(0) + '" stroke="#1a1a1a" stroke-width="1.6"/>';
+    g += '<line x1="' + xs(0) + '" y1="' + ys(ymin) + '" x2="' + xs(0) + '" y2="' + ys(ymax) + '" stroke="#1a1a1a" stroke-width="1.6"/>';
+    for (let x = Math.ceil(xmin); x <= xmax; x++) {
+      if (x === 0) continue;
+      g += '<line x1="' + xs(x) + '" y1="' + (ys(0) - 3) + '" x2="' + xs(x) + '" y2="' + (ys(0) + 3) + '" stroke="#1a1a1a" stroke-width="1.2"/>';
+      g += '<text x="' + xs(x) + '" y="' + (ys(0) + 14) + '" font-size="9" font-family="DM Sans,sans-serif" text-anchor="middle" fill="#1a1a1a">' + x + "</text>";
+    }
+    for (let y = Math.ceil(ymin); y <= ymax; y++) {
+      if (y === 0) continue;
+      g += '<line x1="' + (xs(0) - 3) + '" y1="' + ys(y) + '" x2="' + (xs(0) + 3) + '" y2="' + ys(y) + '" stroke="#1a1a1a" stroke-width="1.2"/>';
+      g += '<text x="' + (xs(0) - 7) + '" y="' + (ys(y) + 3) + '" font-size="9" font-family="DM Sans,sans-serif" text-anchor="end" fill="#1a1a1a">' + y + "</text>";
+    }
+    return { svgOpen: g, xs: xs, ys: ys, w: w, h: h, close: "</svg>" };
+  }
+
+  function attachSkill(q, skillId, difficulty) {
+    const meta = SKILL_META[skillId];
+    const topic = TOPICS.find(function (t) { return t.id === meta.topic; });
+    q.skillId = skillId;
+    q.skillName = meta.name;
+    q.topic = meta.topic;
+    q.topicName = topic ? topic.name : meta.name;
+    q.domain = meta.domain;
+    q.difficulty = difficulty || meta.defaultDiff;
+    q.flagWeak = !!meta.flagWeak;
+    return q;
+  }
+
+  function skillRatioEquivalent(rng, opts) {
+    opts = opts || {};
+    const a = opts.a != null ? opts.a : irand(rng, 2, 8);
+    let b = opts.b != null ? opts.b : irand(rng, a + 1, 12);
+    if (b === a) b = a + 2;
+    const k = opts.k != null ? opts.k : irand(rng, 3, 8);
+    const c = b * k;
+    const x = a * k;
+    const left = opts.leftName || pick(rng, ["cedar saplings", "red beads", "oat cups", "alto parts"]);
+    const right = opts.rightName || pick(rng, ["pine saplings", "yellow beads", "milk cups", "tenor parts"]);
+    const stem = "The ratio of " + left + " to " + right + " in a workshop bin is \\(" + a + "\\) to \\(" + b + "\\). This ratio is equivalent to \\(x\\) to \\(" + c + "\\). What is the value of \\(x\\)?";
+    const steps = [
+      "Write the proportion \\(\\dfrac{" + a + "}{" + b + "} = \\dfrac{x}{" + c + "}\\).",
+      "Cross-multiply: \\(" + a + "\\cdot" + c + " = " + b + " x\\).",
+      "So \\(x = \\dfrac{" + (a * c) + "}{" + b + "} = " + x + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, makeGrid(x)), "ratio-equivalent", "easy");
+  }
+
+  function skillInequalityRemaining(rng, opts) {
+    opts = opts || {};
+    const M = opts.M != null ? opts.M : irand(rng, 6, 18);
+    const extra = opts.extra != null ? opts.extra : irand(rng, 8, 24);
+    const N = M + extra;
+    const name = opts.name || pick(rng, ["Rowan", "Priya", "Jonah", "Elena", "Micah"]);
+    const goal = opts.goal || pick(rng, [
+      "finished bowls to enter a weekend market",
+      "supervised lab hours to sit a safety check",
+      "rehearsal hours before a recital",
+      "volunteer shifts to earn a garden plot"
+    ]);
+    const unit = opts.unit || "additional ones";
+    const stem = "To have " + goal + ", " + name + " must complete at least \\(" + N + "\\). " + name + " has already completed \\(" + M + "\\). What is the minimum number of " + unit + " " + name + " still needs?";
+    const correct = N - M;
+    const steps = [
+      name + " still needs the difference between the requirement and the amount already finished.",
+      "\\(" + N + " - " + M + " = " + correct + "\\)."
+    ];
+    const formatted = makeMC(correct, [M, N, N + M], rng);
+    return attachSkill(finish(stem, steps, formatted), "inequality-remaining", "easy");
+  }
+
+  function skillQuadraticGraphSolutions(rng, opts) {
+    opts = opts || {};
+    let kind = opts.variant || pick(rng, ["tangent-neg", "tangent-pos", "two", "zero"]);
+    if (opts.forceTangentNeg) kind = "tangent-neg";
+    let h, k, a, solutions;
+    if (kind === "tangent-neg") {
+      h = opts.h != null ? opts.h : -irand(rng, 2, 4);
+      k = 0;
+      a = opts.a != null ? opts.a : 0.5;
+      solutions = 1;
+    } else if (kind === "tangent-pos") {
+      h = irand(rng, 1, 4); k = 0; a = 0.5; solutions = 1;
+    } else if (kind === "two") {
+      h = irand(rng, -2, 2); k = -irand(rng, 1, 3); a = 0.45; solutions = 2;
+    } else {
+      h = irand(rng, -2, 2); k = irand(rng, 1, 3); a = 0.45; solutions = 0;
+    }
+    const frame = svgGridFrame(-6, 6, -4, 6, 320, 280, 28);
+    let d = "";
+    for (let i = 0; i <= 40; i++) {
+      const x = -6 + i * 12 / 40;
+      const y = a * (x - h) * (x - h) + k;
+      const px = frame.xs(x), py = frame.ys(y);
+      d += (i === 0 ? "M" : "L") + px.toFixed(1) + " " + py.toFixed(1) + " ";
+    }
+    const fig = frame.svgOpen + '<path d="' + d + '" fill="none" stroke="#1a1a1a" stroke-width="2.2"/>' + frame.close;
+    const stem = "The graph of \\(y = f(x)\\) is shown in the \\(xy\\)-plane. How many distinct real solutions does the equation \\(f(x) = 0\\) have?" + fig;
+    const steps = [
+      "The solutions of \\(f(x) = 0\\) are the \\(x\\)-intercepts of the graph.",
+      kind.indexOf("tangent") === 0
+        ? "The parabola touches the \\(x\\)-axis at exactly one point (its vertex lies on the axis), so there is \\(1\\) distinct real solution."
+        : (solutions === 2
+          ? "The parabola crosses the \\(x\\)-axis at two points, so there are \\(2\\) distinct real solutions."
+          : "The parabola does not meet the \\(x\\)-axis, so there are \\(0\\) distinct real solutions.")
+    ];
+    const formatted = packTextMC(
+      { text: String(solutions), value: String(solutions) },
+      [
+        { text: "0", value: "0" },
+        { text: "1", value: "1" },
+        { text: "2", value: "2" },
+        { text: "Infinitely many", value: "inf" }
+      ].filter(function (c) { return c.value !== String(solutions); }),
+      rng
+    );
+    return attachSkill(finish(stem, steps, formatted), "quadratic-graph-solutions", "medium");
+  }
+
+  function skillExpYIntercept(rng, opts) {
+    opts = opts || {};
+    const a = opts.a != null ? opts.a : pick(rng, [2, 3, 4, 5, 6, 7]);
+    const b = opts.b != null ? opts.b : pick(rng, [2, 3, 4, 5]);
+    const fn = opts.fn || "g";
+    const stem = "The function \\(" + fn + "\\) is defined by \\(" + fn + "(x) = " + a + "(" + b + ")^{x}\\). What is the \\(y\\)-intercept of the graph of \\(y = " + fn + "(x)\\) in the \\(xy\\)-plane?";
+    const steps = [
+      "The \\(y\\)-intercept occurs where \\(x = 0\\).",
+      "\\(" + fn + "(0) = " + a + "(" + b + ")^{0} = " + a + "(1) = " + a + "\\).",
+      "So the intercept is the point \\((0, " + a + ")\\)."
+    ];
+    const formatted = makeMC(
+      { tex: "(0," + a + ")", value: "0," + a },
+      [
+        { tex: "(0," + (a * b) + ")", value: "0," + (a * b) },
+        { tex: "(0," + b + ")", value: "0," + b },
+        { tex: "(0,1)", value: "0,1" }
+      ],
+      rng
+    );
+    return attachSkill(finish(stem, steps, formatted), "exp-y-intercept", "easy");
+  }
+
+  function skillLinearPlusExtra(rng, opts) {
+    opts = opts || {};
+    const k = opts.k != null ? opts.k : irand(rng, 2, 9);
+    const c = opts.c != null ? opts.c : irand(rng, 4, 15);
+    const item = opts.item || pick(rng, ["poster", "bowl", "scarf", "loaf"]);
+    const stuff = opts.stuff || pick(rng, ["ink", "clay", "yarn", "flour"]);
+    const unit = opts.unit || pick(rng, ["ounces", "pounds", "grams"]);
+    const extraWhy = opts.extraWhy || pick(rng, ["to prime the press", "to test the kiln", "to warp the loom", "to dust the board"]);
+    const pName = opts.pName || "p";
+    const xName = opts.xName || "x";
+    const stem = "A studio uses \\(" + k + "\\) " + unit + " of " + stuff + " for each " + item + ", plus \\(" + c + "\\) " + unit + " " + extraWhy + ". Which equation gives the total " + unit + " of " + stuff + " \\(" + pName + "\\) needed to make \\(" + xName + "\\) " + item + "s?";
+    const steps = [
+      "Each of the \\(" + xName + "\\) " + item + "s uses \\(" + k + "\\) " + unit + ", which contributes the term \\(" + k + xName + "\\).",
+      "The extra \\(" + c + "\\) " + unit + " is a fixed amount, so it is added as a constant.",
+      "Therefore \\(" + pName + " = " + k + xName + " + " + c + "\\)."
+    ];
+    const formatted = makeMC(
+      { tex: pName + "=" + k + xName + "+" + c, value: "kx+c" },
+      [
+        { tex: pName + "=" + k + xName, value: "kx" },
+        { tex: pName + "=" + c + xName + "+" + k, value: "cx+k" },
+        { tex: pName + "=" + (k + c) + xName, value: "(k+c)x" }
+      ],
+      rng
+    );
+    return attachSkill(finish(stem, steps, formatted), "linear-plus-extra", "easy");
+  }
+
+  function skillLinearGraphSolve(rng, opts) {
+    opts = opts || {};
+    const yint = opts.yint != null ? opts.yint : pick(rng, [6, 8, 10, 12]);
+    const xint = opts.xint != null ? opts.xint : pick(rng, [2, 3, 4]);
+    const slope = -yint / xint;
+    const v = opts.v != null ? opts.v : yint / 2;
+    const xAns = (v - yint) / slope;
+    const frame = svgGridFrame(-1, Math.max(6, xint + 2), -1, yint + 2, 320, 280, 28);
+    const d = "M" + frame.xs(-0.5).toFixed(1) + " " + frame.ys(slope * (-0.5) + yint).toFixed(1) +
+      " L" + frame.xs(xint + 1.2).toFixed(1) + " " + frame.ys(slope * (xint + 1.2) + yint).toFixed(1);
+    const fig = frame.svgOpen + '<path d="' + d + '" fill="none" stroke="#1a1a1a" stroke-width="2.2"/>' + frame.close;
+    const stem = "The graph of \\(y = f(x)\\) is shown in the \\(xy\\)-plane. For what value of \\(x\\) is \\(f(x) = " + numTex(v) + "\\)?" + fig;
+    const steps = [
+      "The line has \\(y\\)-intercept \\(" + yint + "\\) and \\(x\\)-intercept \\(" + xint + "\\), so its slope is \\(" + numTex(slope) + "\\).",
+      "Its equation is \\(f(x) = " + numTex(slope) + "x + " + yint + "\\).",
+      "Set \\(f(x) = " + numTex(v) + "\\) and solve: \\(" + numTex(slope) + "x + " + yint + " = " + numTex(v) + "\\), so \\(x = " + numTex(xAns) + "\\)."
+    ];
+    const formatted = makeMC(xAns, [-v, xint, yint, v, -xAns], rng);
+    return attachSkill(finish(stem, steps, formatted), "linear-graph-solve", "easy");
+  }
+
+  function skillInterceptMeaning(rng, opts) {
+    opts = opts || {};
+    const m = opts.m != null ? opts.m : irand(rng, 3, 9);
+    const b = opts.b != null ? opts.b : irand(rng, 10, 28);
+    const name = opts.name || pick(rng, ["Theo", "Nia", "Sasha", "Imani"]);
+    const item = opts.item || pick(rng, ["pressed-leaf cards", "vintage stamps", "vinyl records", "trail postcards"]);
+    const time = opts.time || pick(rng, ["weeks", "months"]);
+    const stem = "The function \\(f(x) = " + m + "x + " + b + "\\) models the number of " + item + " in " + name + "'s collection \\(x\\) " + time + " after " + name + " began keeping a count. Which statement is the best interpretation of the \\(y\\)-intercept of the graph of \\(y = f(x)\\)?";
+    const correct = { text: "When " + name + " began keeping a count, the collection contained " + b + " " + item + ".", value: "start-b" };
+    const wrongs = [
+      { text: name + " adds " + m + " " + item + " each " + time.slice(0, -1) + ".", value: "adds-m" },
+      { text: name + " adds " + b + " " + item + " each " + time.slice(0, -1) + ".", value: "adds-b" },
+      { text: "One " + time.slice(0, -1) + " after " + name + " began, the collection contained " + (m + b) + " " + item + ".", value: "f1" }
+    ];
+    const steps = [
+      "The \\(y\\)-intercept of \\(y = f(x)\\) is the value of \\(f(0)\\).",
+      "\\(f(0) = " + b + "\\), which is the number of " + item + " at the moment the count began."
+    ];
+    return attachSkill(finish(stem, steps, packTextMC(correct, wrongs, rng)), "intercept-meaning", "easy");
+  }
+
+  function skillRightTrigTan(rng, opts) {
+    opts = opts || {};
+    const triples = [[5, 12, 13], [8, 15, 17], [7, 24, 25], [20, 21, 29]];
+    const t = opts.triple || pick(rng, triples);
+    const opp = t[0], adj = t[1], hyp = t[2];
+    const w = 260, h = 200;
+    const ox = 40, oy = 160, scale = 140 / Math.max(opp, adj);
+    const Px = ox, Py = oy, Qx = ox + adj * scale, Qy = oy, Rx = ox, Ry = oy - opp * scale;
+    let fig = '<svg class="q-fig" viewBox="0 0 ' + w + " " + h + '" width="' + w + '" height="' + h + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">';
+    fig += '<polygon points="' + Px + "," + Py + " " + Qx + "," + Qy + " " + Rx + "," + Ry + '" fill="#f8f6f1" stroke="#1a1a1a" stroke-width="2"/>';
+    fig += '<rect x="' + Px + '" y="' + (Py - 12) + '" width="12" height="12" fill="none" stroke="#1a1a1a" stroke-width="1.4"/>';
+    fig += '<text x="' + (Px - 12) + '" y="' + (Py + 4) + '" font-size="12" font-family="DM Sans,sans-serif">C</text>';
+    fig += '<text x="' + (Qx + 6) + '" y="' + (Qy + 4) + '" font-size="12" font-family="DM Sans,sans-serif">B</text>';
+    fig += '<text x="' + (Rx - 12) + '" y="' + (Ry - 4) + '" font-size="12" font-family="DM Sans,sans-serif">A</text>';
+    fig += "</svg>";
+    const stem = "In right triangle \\(ABC\\) below, the right angle is at \\(C\\). If \\(\\sin A = " + fracTex(opp, hyp) + "\\) and \\(\\cos A = " + fracTex(adj, hyp) + "\\), what is the value of \\(\\tan A\\)?" + fig;
+    const steps = [
+      "By definition, \\(\\tan A = \\dfrac{\\sin A}{\\cos A}\\).",
+      "\\(\\tan A = \\dfrac{" + fracTex(opp, hyp) + "}{" + fracTex(adj, hyp) + "} = " + fracTex(opp, adj) + "\\)."
+    ];
+    const formatted = makeMC(
+      { tex: fracTex(opp, adj), value: fracStr(opp, adj) },
+      [
+        { tex: fracTex(opp, hyp), value: fracStr(opp, hyp) },
+        { tex: fracTex(adj, opp), value: fracStr(adj, opp) },
+        { tex: fracTex(opp + adj, hyp), value: fracStr(opp + adj, hyp) }
+      ],
+      rng
+    );
+    return attachSkill(finish(stem, steps, formatted), "right-trig-tan", "easy");
+  }
+
+  function skillQuadraticProfitVertex(rng, opts) {
+    opts = opts || {};
+    const a = opts.a != null ? opts.a : irand(rng, 2, 5);
+    const h = opts.h != null ? opts.h : irand(rng, 8, 18);
+    const k = opts.k != null ? opts.k : pick(rng, [120, 150, 180, 200, 216, 240, 250]);
+    const item = opts.item || pick(rng, ["a mug stall", "a lemonade cart", "a concert button booth", "a ceramic-bead stand"]);
+    const stem = "The weekly profit \\(y\\), in dollars, of " + item + " when the selling price is \\(x\\) dollars is modeled by \\(y = -" + a + "(x - " + h + ")^{2} + " + k + "\\). Which statement is the best interpretation of this equation?";
+    const correct = { text: "The weekly profit is maximized at \\($" + k + "\\) when the selling price is \\($" + h + "\\).", value: "max-k-at-h" };
+    const wrongs = [
+      { text: "The weekly profit is maximized at \\($" + h + "\\) when the selling price is \\($" + k + "\\).", value: "swap-hk" },
+      { text: "The weekly profit is maximized at \\($" + k + "\\) when the selling price is \\($" + a + "\\).", value: "use-a-for-h" },
+      { text: "The weekly profit increases by \\($" + a + "\\) for each \\($1\\) increase in the selling price.", value: "linear-a" }
+    ];
+    const steps = [
+      "The equation is in vertex form \\(y = -a(x - h)^{2} + k\\) with a negative leading coefficient, so the graph has a maximum at the vertex \\((h, k)\\).",
+      "Here \\(h = " + h + "\\) and \\(k = " + k + "\\), so the maximum weekly profit is \\($" + k + "\\) when the price is \\($" + h + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, packTextMC(correct, wrongs, rng)), "quadratic-profit-vertex", "easy");
+  }
+
+  function skillExoticEquivalent(rng, opts) {
+    opts = opts || {};
+    const a = opts.a != null ? opts.a : irand(rng, 2, 6);
+    const r = opts.rName || pick(rng, ["k", "t", "w"]);
+    const s = opts.sName || pick(rng, ["n", "u", "z"]);
+    const expr = "\\dfrac{" + a + r + "}{" + s + "} + " + a + r + " " + s;
+    const stem = "Which of the following is equivalent to \\(" + expr + "\\), for \\(" + s + " > 0\\)?";
+    const steps = [
+      "Factor \\(" + a + r + "\\) from both terms: \\(" + a + r + "\\left(\\dfrac{1}{" + s + "} + " + s + "\\right)\\).",
+      "Write over a common denominator: \\(" + a + r + "\\left(\\dfrac{1 + " + s + "^{2}}{" + s + "}\\right) = \\dfrac{" + a + r + "(" + s + "^{2} + 1)}{" + s + "}\\)."
+    ];
+    const formatted = makeMC(
+      { tex: "\\dfrac{" + a + r + "(" + s + "^{2}+1)}{" + s + "}", value: "ar(s2+1)/s" },
+      [
+        { tex: "\\dfrac{" + (2 * a) + r + "}{" + s + "}", value: "2ar/s" },
+        { tex: "\\dfrac{" + a + r + "(" + s + "+1)}{" + s + "}", value: "ar(s+1)/s" },
+        { tex: "\\dfrac{" + (2 * a) + r + s + "^{2}}{" + s + "}", value: "2ars2/s" }
+      ],
+      rng
+    );
+    return attachSkill(finish(stem, steps, formatted), "exotic-equivalent", "easy");
+  }
+
+  function skillSystemsFindKx(rng, opts) {
+    opts = opts || {};
+    const x = opts.x != null ? opts.x : irand(rng, 3, 12);
+    const y = opts.y != null ? opts.y : irand(rng, 2, 10);
+    const p = x + y;
+    const q = 3 * x - y;
+    const coeff = opts.coeff != null ? opts.coeff : 4;
+    const ans = coeff * x;
+    const stem = "\\(x + y = " + p + "\\) and \\(3x - y = " + q + "\\). What is the value of \\(" + coeff + "x\\)?";
+    const steps = [
+      "Add the two equations: \\((x + y) + (3x - y) = " + p + " + " + q + "\\).",
+      "This simplifies to \\(4x = " + (p + q) + "\\).",
+      coeff === 4 ? "So \\(4x = " + ans + "\\)." : "Then \\(" + coeff + "x = " + coeff + "\\cdot" + x + " = " + ans + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, makeGrid(ans)), "systems-find-kx", "easy");
+  }
+
+  function skillParallelAtLeastOne(rng, opts) {
+    opts = opts || {};
+    const m = opts.m != null ? opts.m : irand(rng, 2, 9);
+    const c = opts.c != null ? opts.c : irand(rng, 4, 15);
+    const stem = "The equation \\(" + m + "x + " + c + " = " + m + "x + k\\) is true for at least one real value of \\(x\\). Which of the following must be the value of \\(k\\)?";
+    const steps = [
+      "Subtract \\(" + m + "x\\) from both sides to get \\(" + c + " = k\\).",
+      "If \\(k = " + c + "\\), the equation is an identity and has infinitely many solutions.",
+      "If \\(k \\neq " + c + "\\), the two sides are never equal, so there is no solution. Therefore \\(k\\) must be \\(" + c + "\\)."
+    ];
+    const formatted = makeMC(c, [-c, -m, m], rng);
+    return attachSkill(finish(stem, steps, formatted), "parallel-at-least-one", "easy");
+  }
+
+  function skillRectangleArea(rng, opts) {
+    opts = opts || {};
+    const L = opts.L != null ? opts.L : irand(rng, 6, 18);
+    const W = opts.W != null ? opts.W : irand(rng, 4, 12);
+    const stem = "A rectangular garden plot is \\(" + L + "\\) centimeters long and \\(" + W + "\\) centimeters wide. What is the area of the plot, in square centimeters?";
+    const steps = [
+      "The area of a rectangle is length times width.",
+      "\\(" + L + " \\times " + W + " = " + (L * W) + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, makeGrid(L * W)), "rectangle-area", "easy");
+  }
+
+  function skillPerpendicularSlope(rng, opts) {
+    opts = opts || {};
+    const rise = opts.rise != null ? opts.rise : pick(rng, [2, 3, 4, 5]);
+    const run = opts.run != null ? opts.run : 1;
+    const p = opts.p != null ? opts.p : irand(rng, 2, 9);
+    const q = opts.q != null ? opts.q : irand(rng, 2, 7);
+    const slope = -rise / run;
+    const perp = run / rise;
+    const slopeTex = run === 1 ? ("-" + rise) : ("-\\dfrac{" + rise + "}{" + run + "}");
+    const stem = "In the \\(xy\\)-plane, line \\(j\\) is defined by \\(y = " + slopeTex + "x + " + fracTex(p, q) + "\\). What is the slope of a line that is perpendicular to line \\(j\\)?";
+    const steps = [
+      "The slope of line \\(j\\) is \\(" + slopeTex + "\\).",
+      "The slope of a perpendicular line is the negative reciprocal of this slope, which is \\(" + fracTex(run, rise) + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, makeGrid(fracStr(run, rise))), "perpendicular-slope", "easy");
+  }
+
+  function skillVertexFormMin(rng, opts) {
+    opts = opts || {};
+    const r = opts.r != null ? opts.r : irand(rng, 1, 5);
+    const span = opts.span != null ? opts.span : irand(rng, 4, 10);
+    const t = r + span;
+    const mid = (r + t) / 2;
+    const c0 = opts.c != null ? opts.c : irand(rng, 8, 24);
+    const bcoef = -2 * mid;
+    const minVal = mid * mid + bcoef * mid + c0;
+    const stem = "The function \\(f\\) is defined by \\(f(x) = x^{2} + bx + " + c0 + "\\), where \\(b\\) is a constant. If \\(f(" + r + ") = f(" + t + ")\\), what is the minimum value of \\(f\\)?";
+    const steps = [
+      "Because \\(f(" + r + ") = f(" + t + ")\\), the axis of symmetry is halfway between these \\(x\\)-values: \\(x = " + numTex(mid) + "\\).",
+      "For \\(f(x) = x^{2} + bx + " + c0 + "\\), the axis is also \\(x = -\\dfrac{b}{2}\\), so \\(b = " + numTex(bcoef) + "\\).",
+      "The minimum value is \\(f(" + numTex(mid) + ") = " + numTex(minVal) + "\\)."
+    ];
+    const formatted = makeMC(minVal, [-minVal, mid, c0, bcoef, minVal + c0], rng);
+    return attachSkill(finish(stem, steps, formatted), "vertex-form-min", "medium");
+  }
+
+  function skillPercentUpDown(rng, opts) {
+    opts = opts || {};
+    const n = opts.n != null ? opts.n : pick(rng, [80, 125, 200, 250, 400]);
+    const P = opts.P != null ? opts.P : pick(rng, [20, 40, 50, 80, 120, 150]);
+    const Q = opts.Q != null ? opts.Q : pick(rng, [10, 20, 25, 40]);
+    const noun = opts.noun || pick(rng, ["subscribers to a shop newsletter", "members of a bird-count club", "listeners of a campus podcast"]);
+    const stem = "A list of " + noun + " had \\(" + n + "\\) names in year 1. The following year the number increased by \\(" + P + "\\%\\), and the year after that it decreased by \\(" + Q + "\\%\\). Which of the following expressions represents the number of names after those two changes?";
+    const steps = [
+      "After a \\(" + P + "\\%\\) increase, the number is \\(" + n + "\\left(1 + \\dfrac{" + P + "}{100}\\right)\\).",
+      "A \\(" + Q + "\\%\\) decrease then multiplies by \\(\\left(1 - \\dfrac{" + Q + "}{100}\\right)\\).",
+      "The result is \\(" + n + "\\left(1 + \\dfrac{" + P + "}{100}\\right)\\left(1 - \\dfrac{" + Q + "}{100}\\right)\\)."
+    ];
+    const formatted = makeMC(
+      { tex: n + "\\left(1+\\frac{" + P + "}{100}\\right)\\left(1-\\frac{" + Q + "}{100}\\right)", value: "n(1+P/100)(1-Q/100)" },
+      [
+        { tex: n + "\\left(\\frac{" + P + "}{100}\\right)\\left(1-\\frac{" + Q + "}{100}\\right)", value: "n(P/100)(1-Q/100)" },
+        { tex: n + "\\left(\\frac{" + P + "}{100}\\right)\\left(1+\\frac{" + Q + "}{100}\\right)", value: "n(P/100)(1+Q/100)" },
+        { tex: n + "\\left(1+\\frac{" + P + "}{100}\\right)\\left(1+\\frac{" + Q + "}{100}\\right)", value: "n(1+P/100)(1+Q/100)" }
+      ],
+      rng
+    );
+    return attachSkill(finish(stem, steps, formatted), "percent-up-down", "medium");
+  }
+
+  function skillMeanData(rng, opts) {
+    opts = opts || {};
+    const vals = opts.vals || [4, 7, 7, 10, 12, 16];
+    const sum = vals.reduce(function (s, v) { return s + v; }, 0);
+    const mean = sum / vals.length;
+    const stem = "The data set \\(" + vals.join(", ") + "\\) is the number of pages a student annotated on six evenings. What is the mean of the data set?";
+    const steps = [
+      "The mean is the sum of the values divided by the number of values.",
+      "The sum is \\(" + sum + "\\), and there are \\(" + vals.length + "\\) values, so the mean is \\(" + numTex(mean) + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, makeGrid(mean)), "mean-data", "easy");
+  }
+
+  function skillTwoWayProbability(rng, opts) {
+    opts = opts || {};
+    const a = opts.a != null ? opts.a : irand(rng, 8, 20);
+    const b = opts.b != null ? opts.b : irand(rng, 6, 16);
+    const c = opts.c != null ? opts.c : irand(rng, 5, 14);
+    const d = opts.d != null ? opts.d : irand(rng, 7, 18);
+    const total = a + b + c + d;
+    const yes = a + c;
+    const ans = yes;
+    const stem = "The table shows the results of a survey of \\(" + total + "\\) hikers. How many hikers in the survey said yes to carrying a map?<div class=\"q-table-wrap\"><table class=\"q-table\"><thead><tr><th></th><th>Map: yes</th><th>Map: no</th></tr></thead><tbody><tr><th>Day hike</th><td>" + a + "</td><td>" + b + "</td></tr><tr><th>Overnight</th><td>" + c + "</td><td>" + d + "</td></tr></tbody></table></div>";
+    const steps = [
+      "Add the two entries in the “Map: yes” column: \\(" + a + " + " + c + " = " + yes + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, makeGrid(ans)), "two-way-probability", "easy");
+  }
+
+  function skillCircleCircumference(rng, opts) {
+    opts = opts || {};
+    const r = opts.r != null ? opts.r : irand(rng, 3, 12);
+    const stem = "A circular trail plaque has radius \\(" + r + "\\) centimeters. What is the circumference of the plaque, in centimeters?";
+    const steps = [
+      "The circumference of a circle is \\(C = 2\\pi r\\).",
+      "So \\(C = 2\\pi(" + r + ") = " + (2 * r) + "\\pi\\)."
+    ];
+    const formatted = makeMC(
+      { tex: (2 * r) + "\\pi", value: (2 * r) + "pi" },
+      [
+        { tex: r + "\\pi", value: r + "pi" },
+        { tex: (r * r) + "\\pi", value: (r * r) + "pi" },
+        { tex: String(2 * r), value: String(2 * r) }
+      ],
+      rng
+    );
+    return attachSkill(finish(stem, steps, formatted), "circle-circumference", "easy");
+  }
+
+  function skillSimilarSide(rng, opts) {
+    opts = opts || {};
+    const s1 = opts.s1 != null ? opts.s1 : irand(rng, 4, 8);
+    const k = opts.k != null ? opts.k : 2;
+    const s2 = s1 * k;
+    const known = opts.known != null ? opts.known : irand(rng, 5, 12);
+    const ans = known * k;
+    const stem = "Triangle \\(DEF\\) is similar to triangle \\(GHI\\). A pair of corresponding sides has lengths \\(" + s1 + "\\) and \\(" + s2 + "\\). If another side of triangle \\(DEF\\) has length \\(" + known + "\\), what is the length of the corresponding side of triangle \\(GHI\\)?";
+    const steps = [
+      "The scale factor from \\(DEF\\) to \\(GHI\\) is \\(\\dfrac{" + s2 + "}{" + s1 + "} = " + k + "\\).",
+      "Multiply the given side by this factor: \\(" + known + " \\times " + k + " = " + ans + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, makeGrid(ans)), "similar-side", "easy");
+  }
+
+  function skillExponentSimplify(rng, opts) {
+    opts = opts || {};
+    const a = opts.a != null ? opts.a : irand(rng, 2, 5);
+    const m = opts.m != null ? opts.m : irand(rng, 2, 5);
+    const n = opts.n != null ? opts.n : irand(rng, 2, 4);
+    const stem = "Which of the following is equivalent to \\(\\dfrac{" + a + "^{" + (m + n) + "}}{" + a + "^{" + n + "}}\\)?";
+    const steps = [
+      "Use the quotient rule: \\(\\dfrac{a^{m}}{a^{n}} = a^{m-n}\\).",
+      "\\(\\dfrac{" + a + "^{" + (m + n) + "}}{" + a + "^{" + n + "}} = " + a + "^{" + m + "}\\)."
+    ];
+    const formatted = makeMC(
+      { tex: a + "^{" + m + "}", value: a + "^" + m },
+      [
+        { tex: a + "^{" + (m + n) + "}", value: a + "^" + (m + n) },
+        { tex: a + "^{" + (m * n) + "}", value: a + "^" + (m * n) },
+        { tex: String(a * m), value: "am" }
+      ],
+      rng
+    );
+    return attachSkill(finish(stem, steps, formatted), "exponent-simplify", "easy");
+  }
+
+  function skillLinearSolveOne(rng, opts) {
+    opts = opts || {};
+    const a = opts.a != null ? opts.a : irand(rng, 2, 8);
+    const x = opts.x != null ? opts.x : irand(rng, 3, 12);
+    const b = opts.b != null ? opts.b : irand(rng, 1, 10);
+    const c = a * x + b;
+    const stem = "What is the value of \\(x\\) if \\(" + a + "x + " + b + " = " + c + "\\)?";
+    const steps = [
+      "Subtract \\(" + b + "\\) from both sides: \\(" + a + "x = " + (c - b) + "\\).",
+      "Divide by \\(" + a + "\\): \\(x = " + x + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, makeGrid(x)), "linear-solve-one", "easy");
+  }
+
+  function skillCubicInterceptsSum(rng, opts) {
+    opts = opts || {};
+    const root = opts.root != null ? opts.root : pick(rng, [3, 4, 5, 6]);
+    const c = root * root * root;
+    const aInt = -root;
+    const bInt = c;
+    const ans = aInt + bInt;
+    const stem = "The function \\(f\\) is defined by \\(f(x) = x^{3} + " + c + "\\). The graph of \\(y = f(x)\\) has an \\(x\\)-intercept of \\((a, 0)\\) and a \\(y\\)-intercept of \\((0, b)\\). What is the value of \\(a + b\\)?";
+    const steps = [
+      "The \\(y\\)-intercept is \\(f(0) = " + c + "\\), so \\(b = " + c + "\\).",
+      "The \\(x\\)-intercept satisfies \\(x^{3} + " + c + " = 0\\), so \\(x = -" + root + "\\) and \\(a = -" + root + "\\).",
+      "Therefore \\(a + b = -" + root + " + " + c + " = " + ans + "\\)."
+    ];
+    const formatted = makeMC(ans, [c, c + root, 2 * c, -root], rng);
+    return attachSkill(finish(stem, steps, formatted), "cubic-intercepts-sum", "easy");
+  }
+
+  function skillSamplingEstimate(rng, opts) {
+    opts = opts || {};
+    const N = opts.N != null ? opts.N : pick(rng, [800, 1250, 1800, 2400]);
+    const n = opts.n != null ? opts.n : pick(rng, [40, 50, 60, 80]);
+    const p = opts.p != null ? opts.p : pick(rng, [20, 25, 30, 35, 40]);
+    const est = N * p / 100;
+    const org = opts.org || pick(rng, ["A hiking club", "A community choir", "A robotics team"]);
+    const stem = org + " has \\(" + N + "\\) members. In a random sample of \\(" + n + "\\) members, \\(" + p + "\\%\\) said they would volunteer for a weekend build. Which of the following is the best estimate of the number of members in the whole group who would volunteer?";
+    const steps = [
+      "The sample suggests that about \\(" + p + "\\%\\) of the whole group would volunteer.",
+      "\\(" + p + "\\%\\) of \\(" + N + "\\) is \\(" + numTex(est) + "\\)."
+    ];
+    const formatted = makeMC(est, [p, n * p / 100, N - est, n], rng);
+    return attachSkill(finish(stem, steps, formatted), "sampling-estimate", "easy");
+  }
+
+  function skillUnitRibbonMeters(rng, opts) {
+    opts = opts || {};
+    const L = opts.L != null ? opts.L : pick(rng, [40, 45, 50, 60, 80]);
+    const W = opts.W != null ? opts.W : pick(rng, [15, 20, 25, 30, 35]);
+    const peri = 2 * (L + W);
+    const meters = peri / 100;
+    const wsvg = 240, hsvg = 150;
+    let fig = '<svg class="q-fig" viewBox="0 0 ' + wsvg + " " + hsvg + '" width="' + wsvg + '" height="' + hsvg + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">';
+    fig += '<rect x="40" y="30" width="160" height="90" fill="#f8f6f1" stroke="#1a1a1a" stroke-width="2"/>';
+    fig += '<text x="120" y="24" font-size="12" font-family="DM Sans,sans-serif" text-anchor="middle">' + L + " cm</text>";
+    fig += '<text x="28" y="80" font-size="12" font-family="DM Sans,sans-serif" text-anchor="middle" transform="rotate(-90 28 80)">' + W + " cm</text>";
+    fig += "</svg>";
+    const stem = "A rectangular label measures \\(" + L + "\\) centimeters by \\(" + W + "\\) centimeters, as shown. A ribbon is placed along all four edges of the label with no overlap. What is the total length of the ribbon, in meters?" + fig;
+    const steps = [
+      "The ribbon’s length is the perimeter: \\(2(" + L + " + " + W + ") = " + peri + "\\) centimeters.",
+      "There are \\(100\\) centimeters in a meter, so the length in meters is \\(" + peri + " \\div 100 = " + numTex(meters) + "\\)."
+    ];
+    const formatted = makeMC(meters, [peri / 1000, peri / 10, peri, peri / 200], rng);
+    return attachSkill(finish(stem, steps, formatted), "unit-ribbon-meters", "easy");
+  }
+
+  function skillSupplementaryAngles(rng, opts) {
+    opts = opts || {};
+    const c1 = opts.c1 != null ? opts.c1 : 3;
+    const c2 = opts.c2 != null ? opts.c2 : 5;
+    const sumC = c1 + c2;
+    const w = 280, h = 140;
+    let fig = '<svg class="q-fig" viewBox="0 0 ' + w + " " + h + '" width="' + w + '" height="' + h + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">';
+    fig += '<line x1="20" y1="90" x2="260" y2="90" stroke="#1a1a1a" stroke-width="2"/>';
+    fig += '<line x1="140" y1="90" x2="200" y2="20" stroke="#1a1a1a" stroke-width="2"/>';
+    fig += '<text x="90" y="80" font-size="12" font-family="DM Sans,sans-serif">(' + c1 + "a+b)°</text>";
+    fig += '<text x="175" y="80" font-size="12" font-family="DM Sans,sans-serif">' + c2 + "a°</text>";
+    fig += "</svg>";
+    const stem = "The figure shows a straight line with a ray drawn from a point on the line. The two labeled angles are adjacent and supplementary. What is \\(b\\) in terms of \\(a\\)?" + fig;
+    const steps = [
+      "Angles on a straight line sum to \\(180^\\circ\\).",
+      "\\((" + c1 + "a + b) + " + c2 + "a = 180\\).",
+      "\\(" + sumC + "a + b = 180\\), so \\(b = 180 - " + sumC + "a\\)."
+    ];
+    const formatted = makeMC(
+      { tex: "180-" + sumC + "a", value: "180-" + sumC + "a" },
+      [
+        { tex: "90-" + sumC + "a", value: "90-" + sumC + "a" },
+        { tex: sumC + "a-180", value: sumC + "a-180" },
+        { tex: "360-" + sumC + "a", value: "360-" + sumC + "a" }
+      ],
+      rng
+    );
+    return attachSkill(finish(stem, steps, formatted), "supplementary-angles", "easy");
+  }
+
+  function skillLinearBeforeTime(rng, opts) {
+    opts = opts || {};
+    const m = opts.m != null ? opts.m : irand(rng, 2, 6);
+    const b = opts.b != null ? opts.b : irand(rng, 40, 120);
+    const k = opts.k != null ? opts.k : irand(rng, 3, 8);
+    const ans = b + m * k;
+    const item = opts.item || pick(rng, ["jars on a tasting shelf", "tickets still at the window", "loaves on a bakery rack"]);
+    const when = opts.when || pick(rng, ["noon", "3:00 p.m.", "opening time"]);
+    const stem = "The function \\(c(t) = -" + m + "t + " + b + "\\) models the number of " + item + " \\(t\\) minutes after " + when + ". According to the model, how many " + item.split(" ").slice(-1)[0] + " were there \\(" + k + "\\) minutes before " + when + "?";
+    const steps = [
+      "A time \\(" + k + "\\) minutes before " + when + " corresponds to \\(t = -" + k + "\\).",
+      "\\(c(-" + k + ") = -" + m + "(-" + k + ") + " + b + " = " + (m * k) + " + " + b + " = " + ans + "\\)."
+    ];
+    const formatted = makeMC(ans, [b - m * k, b - m - k, b + m - k, b], rng);
+    return attachSkill(finish(stem, steps, formatted), "linear-before-time", "easy");
+  }
+
+  function skillNoRealSolutionLinear(rng, opts) {
+    opts = opts || {};
+    const a = opts.a != null ? opts.a : irand(rng, 3, 8);
+    const p = opts.p != null ? opts.p : irand(rng, 5, 14);
+    const q = opts.q != null ? opts.q : p + irand(rng, 3, 9);
+    const noSol = a + "x + " + p + " = " + a + "x - " + Math.abs(q - 2 * p);
+    const rhsNo = (p === q) ? (p + 3) : q;
+    const eqNone = "\\(" + a + "x + " + p + " = " + a + "x + " + rhsNo + "\\)";
+    const eqInf = "\\(" + a + "x + " + p + " = " + a + "x + " + p + "\\)";
+    const eqOne = "\\(" + a + "x + " + p + " = " + (a + 1) + "x + " + irand(rng, 1, 8) + "\\)";
+    const eqOne2 = "\\(" + (a + 2) + "x - " + p + " = " + a + "x + 1\\)";
+    const stem = "Which of the following equations has no real solution?";
+    const steps = [
+      "An equation \\(ax + p = ax + q\\) has no real solution when \\(p \\neq q\\), because the variable terms cancel and a false statement remains.",
+      "That is the case in \\(" + a + "x + " + p + " = " + a + "x + " + rhsNo + "\\)."
+    ];
+    const correct = { text: eqNone, value: "none" };
+    const wrongs = [
+      { text: eqInf, value: "inf" },
+      { text: eqOne, value: "one" },
+      { text: eqOne2, value: "one2" }
+    ];
+    return attachSkill(finish(stem, steps, packTextMC(correct, wrongs, rng)), "no-real-solution-linear", "easy");
+  }
+
+  function skillPlugIntoFunction(rng, opts) {
+    opts = opts || {};
+    const k = opts.k != null ? opts.k : irand(rng, 3, 9);
+    const n = opts.n != null ? opts.n : irand(rng, 2, 6);
+    const ans = n * n + k * (-n);
+    const stem = "The function \\(f\\) is defined by \\(f(x) = x^{2} + " + k + "x\\). What is the value of \\(f(-" + n + ")\\)?";
+    const steps = [
+      "Substitute \\(x = -" + n + "\\): \\(f(-" + n + ") = (-" + n + ")^{2} + " + k + "(-" + n + ")\\).",
+      "\\(" + (n * n) + " - " + (k * n) + " = " + ans + "\\)."
+    ];
+    const formatted = makeMC(ans, [n * n + k * n, -(n * n) - k * n, -(n * n) + k * n, n * n], rng);
+    return attachSkill(finish(stem, steps, formatted), "plug-into-function", "easy");
+  }
+
+  function skillExponentialGrowthCompound(rng, opts) {
+    opts = opts || {};
+    const P0 = opts.P0 != null ? opts.P0 : pick(rng, [400, 480, 640, 750, 800]);
+    const r = opts.r != null ? opts.r : pick(rng, [4, 5, 6, 8]);
+    const year = opts.year != null ? opts.year : pick(rng, [2014, 2016, 2017, 2018]);
+    const later = year + 3;
+    const compound = P0 * Math.pow(1 + r / 100, 3);
+    const linear = P0 + 3 * (r / 100) * P0;
+    const off2 = P0 * Math.pow(1 + r / 100, 2);
+    const off4 = P0 * Math.pow(1 + r / 100, 4);
+    const noun = opts.noun || pick(rng, ["frogs in a wetland colony", "honeybees in a campus hive", "saplings in a restoration plot"]);
+    const stem = "A population of " + noun + " was \\(" + P0 + "\\) in the year \\(" + year + "\\) and grows by \\(" + r + "\\%\\) each year. Which of the following is closest to the population in \\(" + later + "\\)?";
+    const steps = [
+      "Three years of growth by a factor of \\(" + (1 + r / 100) + "\\) each year gives \\(" + P0 + "(1 + " + r + "/100)^{3}\\).",
+      "That value is about \\(" + Math.round(compound) + "\\)."
+    ];
+    const formatted = makeMC(
+      { tex: String(Math.round(compound)), value: "compound:" + Math.round(compound) },
+      [
+        { tex: String(Math.round(linear)), value: "linear:" + Math.round(linear) },
+        { tex: String(Math.round(off2)), value: "off2:" + Math.round(off2) },
+        { tex: String(Math.round(off4)), value: "off4:" + Math.round(off4) }
+      ],
+      rng
+    );
+    return attachSkill(finish(stem, steps, formatted), "exponential-growth-compound", "medium");
+  }
+
+  function skillPercentInequality(rng, opts) {
+    opts = opts || {};
+    const p = opts.p != null ? opts.p : pick(rng, [12, 15, 18, 20, 25]);
+    const q = opts.q != null ? opts.q : pick(rng, [4, 5, 6, 7, 8]);
+    const k = opts.k != null ? opts.k : pick(rng, [16, 18, 24, 30, 36]);
+    const diff = (p - q) / 100;
+    const ans = k / diff;
+    const stem = "What is the least value of \\(x\\) for which \\(" + p + "\\%\\) of \\(x\\) is at least \\(" + k + "\\) more than \\(" + q + "\\%\\) of \\(x\\)?";
+    const steps = [
+      "Translate to an inequality: \\(\\dfrac{" + p + "}{100}x \\geq \\dfrac{" + q + "}{100}x + " + k + "\\).",
+      "\\(\\dfrac{" + (p - q) + "}{100}x \\geq " + k + "\\), so \\(x \\geq " + k + " \\div \\dfrac{" + (p - q) + "}{100} = " + numTex(ans) + "\\).",
+      "The least such value is \\(" + numTex(ans) + "\\)."
+    ];
+    const formatted = makeMC(ans, [k, p - q, k / ((p - q)), ans / 2, k * (p - q)], rng);
+    return attachSkill(finish(stem, steps, formatted), "percent-inequality", "medium");
+  }
+
+  function skillCircleChordRightAngle(rng, opts) {
+    opts = opts || {};
+    const h = opts.h != null ? opts.h : irand(rng, -3, 4);
+    const k0 = opts.k != null ? opts.k : irand(rng, -3, 3);
+    const a = opts.a != null ? opts.a : pick(rng, [3, 4, 5, 6]);
+    const n = opts.n != null ? opts.n : pick(rng, [9, 16, 25, 36]);
+    const r2 = a * a + n;
+    const r = Math.sqrt(r2);
+    const ab = r * Math.SQRT2;
+    const Ax = h + a, Ay = k0 + Math.sqrt(n);
+    const Bx = h - Math.sqrt(n), By = k0 + a;
+    const frame = svgGridFrame(Math.min(h, Ax, Bx) - 2, Math.max(h, Ax, Bx) + 2, Math.min(k0, Ay, By) - 2, Math.max(k0, Ay, By) + 2, 320, 280, 30);
+    const cx = frame.xs(h), cy = frame.ys(k0);
+    const rpx = Math.abs(frame.xs(h + r) - frame.xs(h));
+    let fig = frame.svgOpen;
+    fig += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + rpx.toFixed(1) + '" fill="none" stroke="#1a1a1a" stroke-width="1.8"/>';
+    fig += '<line x1="' + cx.toFixed(1) + '" y1="' + cy.toFixed(1) + '" x2="' + frame.xs(Ax).toFixed(1) + '" y2="' + frame.ys(Ay).toFixed(1) + '" stroke="#1a1a1a" stroke-width="1.4"/>';
+    fig += '<line x1="' + cx.toFixed(1) + '" y1="' + cy.toFixed(1) + '" x2="' + frame.xs(Bx).toFixed(1) + '" y2="' + frame.ys(By).toFixed(1) + '" stroke="#1a1a1a" stroke-width="1.4"/>';
+    fig += '<line x1="' + frame.xs(Ax).toFixed(1) + '" y1="' + frame.ys(Ay).toFixed(1) + '" x2="' + frame.xs(Bx).toFixed(1) + '" y2="' + frame.ys(By).toFixed(1) + '" stroke="#1a1a1a" stroke-width="1.8"/>';
+    fig += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="2.4" fill="#1a1a1a"/>';
+    fig += '<text x="' + (cx + 6) + '" y="' + (cy - 6) + '" font-size="11" font-family="DM Sans,sans-serif">C</text>';
+    fig += '<text x="' + (frame.xs(Ax) + 4) + '" y="' + (frame.ys(Ay) - 4) + '" font-size="11" font-family="DM Sans,sans-serif">A</text>';
+    fig += '<text x="' + (frame.xs(Bx) + 4) + '" y="' + (frame.ys(By) - 4) + '" font-size="11" font-family="DM Sans,sans-serif">B</text>';
+    fig += frame.close;
+    const stem = "In the \\(xy\\)-plane, a circle has center \\(C(" + h + ", " + k0 + ")\\). Point \\(A\\) lies on the circle, and angle \\(ACB\\) is a right angle, with \\(B\\) also on the circle. If \\(A = (" + numTex(Ax) + ", " + numTex(Ay) + ")\\), what is the length of \\(\\overline{AB}\\)?" + fig;
+    const steps = [
+      "The radius is the distance from \\(C\\) to \\(A\\): \\(r^{2} = " + a + "^{2} + " + n + " = " + r2 + "\\), so \\(r = " + numTex(r) + "\\).",
+      "A central angle of \\(90^\\circ\\) subtends a chord of length \\(r\\sqrt{2}\\).",
+      "Therefore \\(AB = " + numTex(r) + "\\sqrt{2}\\)."
+    ];
+    const formatted = makeMC(
+      { tex: numTex(r) + "\\sqrt{2}", value: "r-sqrt2" },
+      [
+        { tex: "2\\sqrt{" + n + "}", value: "2sqrt-n" },
+        { tex: "\\sqrt{" + n + "}", value: "sqrt-n" },
+        { tex: String(2 * r), value: "2r" }
+      ],
+      rng
+    );
+    return attachSkill(finish(stem, steps, formatted), "circle-chord-right-angle", "medium");
+  }
+
+  function skillQuadraticCostItems(rng, opts) {
+    opts = opts || {};
+    const a = opts.a != null ? opts.a : pick(rng, [1, 2, 3]);
+    const vert = opts.vert != null ? opts.vert : irand(rng, 3, 8);
+    const b = 2 * a * vert;
+    const c0 = opts.c != null ? opts.c : irand(rng, 40, 120);
+    const items = vert * 100;
+    const stem = "The cost per batch, in dollars, to produce a snack mix is modeled by \\(C(x) = " + a + "x^{2} - " + b + "x + " + c0 + "\\), where \\(x\\) is the number of items produced, in hundreds. How many items should be produced to minimize the cost per batch?";
+    const steps = [
+      "The vertex of \\(C(x)\\) occurs at \\(x = -\\dfrac{b}{2a} = \\dfrac{" + b + "}{2\\cdot" + a + "} = " + vert + "\\).",
+      "Because \\(x\\) is measured in hundreds of items, the minimizing production is \\(" + vert + " \\times 100 = " + items + "\\) items."
+    ];
+    const formatted = makeMC(items, [vert, vert * 10, b, items / 2, 100], rng);
+    return attachSkill(finish(stem, steps, formatted), "quadratic-cost-items", "medium");
+  }
+
+  function skillFunctionShift(rng, opts) {
+    opts = opts || {};
+    const x1 = opts.x1 != null ? opts.x1 : irand(rng, 1, 4);
+    const y1 = opts.y1 != null ? opts.y1 : irand(rng, 3, 12);
+    const x2 = opts.x2 != null ? opts.x2 : x1 + irand(rng, 3, 6);
+    const y2 = opts.y2 != null ? opts.y2 : irand(rng, 2, 10);
+    const h = opts.h != null ? opts.h : irand(rng, 1, 4);
+    const v = opts.v != null ? opts.v : irand(rng, 2, 8);
+    const arg = x1 + h;
+    const ans = y1 + v;
+    const stem = "Selected values of a function \\(f\\) are shown in the table. The function \\(g\\) is defined by \\(g(x) = f(x - " + h + ") + " + v + "\\). What is the value of \\(g(" + arg + ")\\)?<div class=\"q-table-wrap\"><table class=\"q-table\"><thead><tr><th>\\(x\\)</th><th>\\(f(x)\\)</th></tr></thead><tbody><tr><td>" + x1 + "</td><td>" + y1 + "</td></tr><tr><td>" + x2 + "</td><td>" + y2 + "</td></tr></tbody></table></div>";
+    const steps = [
+      "\\(g(" + arg + ") = f(" + arg + " - " + h + ") + " + v + " = f(" + x1 + ") + " + v + "\\).",
+      "From the table, \\(f(" + x1 + ") = " + y1 + "\\), so \\(g(" + arg + ") = " + y1 + " + " + v + " = " + ans + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, makeGrid(ans)), "function-shift", "medium");
+  }
+
+  function skillFactoringFindR(rng, opts) {
+    opts = opts || {};
+    const m = opts.m != null ? opts.m : pick(rng, [3, 4, 5, 6, 8]);
+    const stem = "If \\(c - x\\) is a factor of \\(-x^{2} + \\dfrac{1}{" + m + "} r c^{2}\\) and \\(c > 0\\), what is the value of \\(r\\)?";
+    const steps = [
+      "If \\(c - x\\) is a factor, then the expression equals \\(0\\) when \\(x = c\\).",
+      "Substitute: \\(-c^{2} + \\dfrac{1}{" + m + "} r c^{2} = 0\\).",
+      "\\(\\dfrac{r}{" + m + "} = 1\\), so \\(r = " + m + "\\)."
+    ];
+    const formatted = makeMC(m, [-m, -1 / m, 1 / m, m + 1], rng);
+    return attachSkill(finish(stem, steps, formatted), "factoring-find-r", "medium");
+  }
+
+  function skillRadiansCos(rng, opts) {
+    opts = opts || {};
+    const kind = opts.kind || pick(rng, ["pi12", "pi18"]);
+    let p, q, cosTex, cosVal;
+    if (kind === "pi12") {
+      p = 1; q = 12; cosTex = "\\dfrac{\\sqrt{2}}{2}"; cosVal = "sqrt2/2";
+    } else {
+      p = 1; q = 18; cosTex = "\\dfrac{\\sqrt{3}}{2}"; cosVal = "sqrt3/2";
+    }
+    const stem = "Angle \\(A\\) measures \\(\\dfrac{" + p + "\\pi}{" + q + "}\\) radians, and angle \\(B\\) measures \\(2A\\). What is the value of \\(\\cos(A + B)\\)?";
+    const steps = [
+      "\\(A + B = A + 2A = 3A = 3 \\cdot \\dfrac{" + p + "\\pi}{" + q + "} = \\dfrac{" + (3 * p) + "\\pi}{" + q + "}\\).",
+      kind === "pi12"
+        ? "\\(\\dfrac{3\\pi}{12} = \\dfrac{\\pi}{4}\\), and \\(\\cos\\dfrac{\\pi}{4} = \\dfrac{\\sqrt{2}}{2}\\)."
+        : "\\(\\dfrac{3\\pi}{18} = \\dfrac{\\pi}{6}\\), and \\(\\cos\\dfrac{\\pi}{6} = \\dfrac{\\sqrt{3}}{2}\\)."
+    ];
+    const formatted = makeMC(
+      { tex: cosTex, value: cosVal },
+      [
+        { tex: "-\\dfrac{\\sqrt{2}}{2}", value: "-sqrt2/2" },
+        { tex: "\\dfrac{\\sqrt{3}}{2}", value: "sqrt3/2" },
+        { tex: "-\\dfrac{\\sqrt{3}}{2}", value: "-sqrt3/2" }
+      ].filter(function (c) { return c.value !== cosVal; }).concat([{ tex: "\\dfrac{1}{2}", value: "1/2" }]),
+      rng
+    );
+    return attachSkill(finish(stem, steps, formatted), "radians-cos", "medium");
+  }
+
+  function skillLinearSolveForC(rng, opts) {
+    opts = opts || {};
+    const m = opts.m != null ? opts.m : irand(rng, 2, 6);
+    const b = opts.b != null ? opts.b : irand(rng, 2, 12);
+    const cval = opts.c != null ? opts.c : irand(rng, 3, 10);
+    const k = m * cval + b - cval;
+    const stem = "The function \\(f\\) is defined by \\(f(x) = " + m + "x + " + b + "\\). If \\(f(c) = c + " + k + "\\), what is the value of \\(c\\)?";
+    const steps = [
+      "Substitute: \\(" + m + "c + " + b + " = c + " + k + "\\).",
+      "\\(" + (m - 1) + "c = " + (k - b) + "\\), so \\(c = " + cval + "\\)."
+    ];
+    const formatted = makeMC(cval, [k, b, k - b, m + b], rng);
+    return attachSkill(finish(stem, steps, formatted), "linear-solve-for-c", "medium");
+  }
+
+  function skillPerpendicularStandardForm(rng, opts) {
+    opts = opts || {};
+    const a = opts.a != null ? opts.a : irand(rng, 2, 6);
+    const b = opts.b != null ? opts.b : irand(rng, 3, 8);
+    const c0 = opts.c != null ? opts.c : irand(rng, 5, 16);
+    const d = opts.d != null ? opts.d : irand(rng, 3, 11);
+    const stem = "In the \\(xy\\)-plane, line \\(\\ell\\) is defined by \\(" + a + "x + " + b + "y = " + c0 + "\\). Which of the following equations defines a line perpendicular to \\(\\ell\\)?";
+    const steps = [
+      "The slope of \\(" + a + "x + " + b + "y = " + c0 + "\\) is \\(-\\dfrac{" + a + "}{" + b + "}\\).",
+      "A perpendicular line has slope \\(\\dfrac{" + b + "}{" + a + "}\\), which is the slope of \\(" + b + "x - " + a + "y = " + d + "\\)."
+    ];
+    const correct = { text: "\\(" + b + "x - " + a + "y = " + d + "\\)", value: "perp" };
+    const wrongs = [
+      { text: "\\(" + a + "x + " + b + "y = " + d + "\\)", value: "parallel" },
+      { text: "\\(" + a + "x - " + b + "y = " + d + "\\)", value: "flip-b" },
+      { text: "\\(" + b + "x + " + a + "y = " + d + "\\)", value: "same-sign" }
+    ];
+    return attachSkill(finish(stem, steps, packTextMC(correct, wrongs, rng)), "perpendicular-standard-form", "medium");
+  }
+
+  function skillSlopeRawScaled(rng, opts) {
+    opts = opts || {};
+    const p = opts.p != null ? opts.p : pick(rng, [2, 3, 4]);
+    const q = opts.q != null ? opts.q : pick(rng, [3, 5, 7]);
+    const c0 = opts.c != null ? opts.c : pick(rng, [20, 30, 40, 50]);
+    const d = opts.d != null ? opts.d : pick(rng, [6, 8, 9, 12]);
+    const ans = d * q / p;
+    const stem = "A raw score of \\(r\\) is converted to a scaled score by the function \\(S(r) = \\dfrac{" + p + "}{" + q + "}(r - " + c0 + ")\\). If a scaled score decreases by \\(" + d + "\\), by how much does the corresponding raw score decrease?";
+    const steps = [
+      "A change in the scaled score satisfies \\(\\Delta S = \\dfrac{" + p + "}{" + q + "}\\Delta r\\).",
+      "If \\(\\Delta S = -" + d + "\\), then \\(\\Delta r = -" + d + " \\cdot \\dfrac{" + q + "}{" + p + "} = -" + numTex(ans) + "\\).",
+      "The raw score decreases by \\(" + numTex(ans) + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, makeGrid(ans)), "slope-raw-scaled", "medium");
+  }
+
+  function skillTriangleInTriangle(rng, opts) {
+    opts = opts || {};
+    const a = opts.a != null ? opts.a : pick(rng, [6, 8, 9, 10, 12]);
+    const t = opts.t != null ? opts.t : pick(rng, [2, 3, 4, 5]);
+    const ans = a - t;
+    const w = 280, h = 220;
+    const ox = 40, oy = 190, scale = 150 / a;
+    const Sx = ox, Sy = oy, Px = ox, Py = oy - a * scale, Qx = ox + a * scale, Qy = oy;
+    const Tx = ox, Ty = oy - t * scale;
+    const Rx = ox + (a - t) * scale, Ry = oy - t * scale;
+    let fig = '<svg class="q-fig" viewBox="0 0 ' + w + " " + h + '" width="' + w + '" height="' + h + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">';
+    fig += '<polygon points="' + Sx + "," + Sy + " " + Px + "," + Py + " " + Qx + "," + Qy + '" fill="#f8f6f1" stroke="#1a1a1a" stroke-width="2"/>';
+    fig += '<line x1="' + Tx + '" y1="' + Ty + '" x2="' + Rx + '" y2="' + Ry + '" stroke="#1a1a1a" stroke-width="1.8"/>';
+    fig += '<rect x="' + Tx + '" y="' + Ty + '" width="10" height="10" fill="none" stroke="#1a1a1a" stroke-width="1.2"/>';
+    fig += '<rect x="' + Sx + '" y="' + (Sy - 10) + '" width="10" height="10" fill="none" stroke="#1a1a1a" stroke-width="1.2"/>';
+    fig += '<text x="' + (Px - 14) + '" y="' + (Py - 2) + '" font-size="12" font-family="DM Sans,sans-serif">P</text>';
+    fig += '<text x="' + (Qx + 6) + '" y="' + (Qy + 4) + '" font-size="12" font-family="DM Sans,sans-serif">Q</text>';
+    fig += '<text x="' + (Sx - 14) + '" y="' + (Sy + 4) + '" font-size="12" font-family="DM Sans,sans-serif">S</text>';
+    fig += '<text x="' + (Tx - 14) + '" y="' + (Ty + 4) + '" font-size="12" font-family="DM Sans,sans-serif">T</text>';
+    fig += '<text x="' + (Rx + 4) + '" y="' + (Ry - 2) + '" font-size="12" font-family="DM Sans,sans-serif">R</text>';
+    fig += '<text x="' + ((Px + Qx) / 2 + 8) + '" y="' + ((Py + Qy) / 2) + '" font-size="11" font-family="DM Sans,sans-serif">PQ</text>';
+    fig += "</svg>";
+    const stem = "In the figure, \\(\\triangle PQS\\) is a right triangle with a right angle at \\(S\\) and a \\(45^\\circ\\) angle at \\(Q\\). Point \\(R\\) lies on \\(\\overline{PQ}\\) and point \\(T\\) lies on \\(\\overline{PS}\\), with \\(\\overline{RT}\\) perpendicular to \\(\\overline{PS}\\). If \\(PQ = " + a + "\\sqrt{2}\\) and \\(ST = " + t + "\\), what is the length of \\(\\overline{RT}\\)?" + fig;
+    const steps = [
+      "Because \\(\\triangle PQS\\) is a 45-45-90 triangle with hypotenuse \\(PQ = " + a + "\\sqrt{2}\\), each leg has length \\(" + a + "\\). In particular, \\(PS = " + a + "\\).",
+      "Then \\(PT = PS - ST = " + a + " - " + t + " = " + ans + "\\).",
+      "Since \\(RT \\perp PS\\) and \\(\\angle S = 90^\\circ\\), \\(RT\\) is parallel to \\(QS\\), and \\(\\triangle PRT\\) is also 45-45-90, so \\(RT = PT = " + ans + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, makeGrid(ans)), "triangle-in-triangle", "medium");
+  }
+
+  function skillCustomRegressions(rng, opts) {
+    opts = opts || {};
+    const p = opts.p != null ? opts.p : pick(rng, [2, 3, 4, 5]);
+    const other = opts.other != null ? opts.other : pick(rng, [8, 10, 12, 16, 18]);
+    const n = p * other;
+    const greatest = Math.max(p, other);
+    const stem = "The function \\(h\\) is defined by \\(h(x) = -\\sqrt{x^{2} + bx + c}\\) and its graph passes through the points \\((" + p + ", 0)\\) and \\((0, -\\sqrt{" + n + "})\\). If \\(h(m) = 0\\), what is the greatest possible value of \\(m\\)?";
+    const steps = [
+      "\\(h(x) = 0\\) when \\(x^{2} + bx + c = 0\\).",
+      "The point \\((0, -\\sqrt{" + n + "})\\) gives \\(h(0) = -\\sqrt{c} = -\\sqrt{" + n + "}\\), so \\(c = " + n + "\\).",
+      "The point \\((" + p + ", 0)\\) shows that \\(" + p + "\\) is a root. The product of the roots is \\(c = " + n + "\\), so the other root is \\(" + other + "\\).",
+      "The greatest possible value of \\(m\\) is therefore \\(" + greatest + "\\)."
+    ];
+    const formatted = makeMC(greatest, [-p, p === greatest ? other : p, greatest + 3, -other], rng);
+    return attachSkill(finish(stem, steps, formatted), "custom-regressions", "hard");
+  }
+
+  function skillTwoWaysFactor(rng, opts) {
+    opts = opts || {};
+    const packs = opts.pack || pick(rng, [
+      { a: 6, n: 13, c: 6, p: 2, q: 3, j: 3, k: 2 },
+      { a: 6, n: 11, c: 3, p: 3, q: 2, j: 1, k: 3 },
+      { a: 4, n: 13, c: 3, p: 4, q: 1, j: 1, k: 3 },
+      { a: 8, n: 14, c: 3, p: 4, q: 2, j: 1, k: 3 }
+    ]);
+    const ans = packs.j + packs.k;
+    const stem = "The quadratic \\(" + packs.a + "x^{2} + " + packs.n + "x + " + packs.c + "\\) can be written as \\((" + packs.p + "x + f)(" + packs.q + "x + m)\\), where \\(m\\) is not an integer, and can also be written as \\((" + packs.p + "x + j)(" + packs.q + "x + k)\\), where \\(j\\) and \\(k\\) are positive integers. What is the value of \\(j + k\\)?";
+    const steps = [
+      "Factor by grouping, or find integer pairs whose product is \\(" + packs.a + "\\cdot" + packs.c + "\\) and whose sum is \\(" + packs.n + "\\).",
+      "One integer factorization is \\((" + packs.p + "x + " + packs.j + ")(" + packs.q + "x + " + packs.k + ")\\).",
+      "Therefore \\(j + k = " + packs.j + " + " + packs.k + " = " + ans + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, makeGrid(ans)), "two-ways-factor", "hard");
+  }
+
+  function skillInfiniteSystemsRatio(rng, opts) {
+    opts = opts || {};
+    const a = opts.a != null ? opts.a : 3;
+    const b = opts.b != null ? opts.b : 4;
+    const c = opts.c != null ? opts.c : 2;
+    const d = opts.d != null ? opts.d : 5;
+    const lam = opts.lam != null ? opts.lam : 20;
+    const n0 = opts.n != null ? opts.n : 6;
+    const h = lam * a / b;
+    const k0 = lam * c / d;
+    const m0 = lam * n0;
+    const e = opts.e != null ? opts.e : 2;
+    const ansNum = e * h;
+    const g = gcd(ansNum, k0);
+    const ansN = ansNum / g, ansD = k0 / g;
+    const stem = "The system \\(\\dfrac{" + a + "}{" + b + "}x + \\dfrac{" + c + "}{" + d + "}y = " + n0 + "\\) and \\(" + numTex(h) + "x + " + numTex(k0) + "y = " + numTex(m0) + "\\) has infinitely many solutions. What is the value of \\(\\dfrac{" + e + " \\cdot " + numTex(h) + "}{" + numTex(k0) + "}\\)?";
+    const steps = [
+      "For the system to have infinitely many solutions, the second equation is a constant multiple of the first.",
+      "\\(\\dfrac{" + e + " \\cdot " + numTex(h) + "}{" + numTex(k0) + "} = " + fracTex(ansN, ansD) + "\\)."
+    ];
+    const formatted = makeMC(
+      { tex: fracTex(ansN, ansD), value: fracStr(ansN, ansD) },
+      [
+        { tex: fracTex(e * h, h), value: "eh/h" },
+        { tex: fracTex(h, k0), value: "h/k" },
+        { tex: fracTex(e * k0, h), value: "ek/h" }
+      ],
+      rng
+    );
+    return attachSkill(finish(stem, steps, formatted), "infinite-systems-ratio", "hard");
+  }
+
+  function skillExtractingKeyInfo(rng, opts) {
+    opts = opts || {};
+    const Va = opts.Va != null ? opts.Va : pick(rng, [60, 80, 90, 120]);
+    const Ha = opts.Ha != null ? opts.Ha : pick(rng, [3, 4, 5, 6]);
+    const k = opts.k != null ? opts.k : pick(rng, [2, 3, 4]);
+    const j = opts.j != null ? opts.j : pick(rng, [2, 3, 4]);
+    const Hb = opts.Hb != null ? opts.Hb : pick(rng, [4, 5, 6, 8]);
+    const ans = Va * k * Hb / (j * Ha);
+    const stem = "A mister covers a rectangular bed of plants. The volume of water delivered, in gallons, is equal to the area covered, in square feet, times the spray rate, in gallons per square foot per hour, times the number of hours it runs. Mister A runs for \\(" + Ha + "\\) hours and delivers \\(" + Va + "\\) gallons. Mister B covers \\(" + k + "\\) times the area of mister A, sprays at \\(\\dfrac{1}{" + j + "}\\) the rate of mister A, and runs for \\(" + Hb + "\\) hours. How many gallons does mister B deliver?";
+    const steps = [
+      "Volume is area \\(\\times\\) rate \\(\\times\\) hours.",
+      "For A, \\(A_A \\cdot r_A \\cdot " + Ha + " = " + Va + "\\).",
+      "For B, the volume is \\(( " + k + " A_A ) \\cdot \\left(\\dfrac{r_A}{" + j + "}\\right) \\cdot " + Hb + " = " + Va + " \\cdot \\dfrac{" + k + " \\cdot " + Hb + "}{" + j + " \\cdot " + Ha + "} = " + numTex(ans) + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, makeGrid(ans)), "extracting-key-info", "hard");
+  }
+
+  const SKILL_FNS = {
+    "ratio-equivalent": skillRatioEquivalent,
+    "inequality-remaining": skillInequalityRemaining,
+    "quadratic-graph-solutions": skillQuadraticGraphSolutions,
+    "exp-y-intercept": skillExpYIntercept,
+    "linear-plus-extra": skillLinearPlusExtra,
+    "linear-graph-solve": skillLinearGraphSolve,
+    "intercept-meaning": skillInterceptMeaning,
+    "right-trig-tan": skillRightTrigTan,
+    "quadratic-profit-vertex": skillQuadraticProfitVertex,
+    "exotic-equivalent": skillExoticEquivalent,
+    "systems-find-kx": skillSystemsFindKx,
+    "parallel-at-least-one": skillParallelAtLeastOne,
+    "rectangle-area": skillRectangleArea,
+    "perpendicular-slope": skillPerpendicularSlope,
+    "vertex-form-min": skillVertexFormMin,
+    "percent-up-down": skillPercentUpDown,
+    "mean-data": skillMeanData,
+    "two-way-probability": skillTwoWayProbability,
+    "circle-circumference": skillCircleCircumference,
+    "similar-side": skillSimilarSide,
+    "exponent-simplify": skillExponentSimplify,
+    "linear-solve-one": skillLinearSolveOne,
+    "cubic-intercepts-sum": skillCubicInterceptsSum,
+    "sampling-estimate": skillSamplingEstimate,
+    "unit-ribbon-meters": skillUnitRibbonMeters,
+    "supplementary-angles": skillSupplementaryAngles,
+    "linear-before-time": skillLinearBeforeTime,
+    "no-real-solution-linear": skillNoRealSolutionLinear,
+    "plug-into-function": skillPlugIntoFunction,
+    "exponential-growth-compound": skillExponentialGrowthCompound,
+    "percent-inequality": skillPercentInequality,
+    "circle-chord-right-angle": skillCircleChordRightAngle,
+    "quadratic-cost-items": skillQuadraticCostItems,
+    "function-shift": skillFunctionShift,
+    "factoring-find-r": skillFactoringFindR,
+    "radians-cos": skillRadiansCos,
+    "linear-solve-for-c": skillLinearSolveForC,
+    "perpendicular-standard-form": skillPerpendicularStandardForm,
+    "slope-raw-scaled": skillSlopeRawScaled,
+    "triangle-in-triangle": skillTriangleInTriangle,
+    "custom-regressions": skillCustomRegressions,
+    "two-ways-factor": skillTwoWaysFactor,
+    "infinite-systems-ratio": skillInfiniteSystemsRatio,
+    "extracting-key-info": skillExtractingKeyInfo
+  };
+
+  function generateSkill(skillId, seed, opts) {
+    opts = opts || {};
+    if (seed == null) seed = ((Math.random() * 0x7fffffff) | 0) + 1;
+    const fn = SKILL_FNS[skillId];
+    if (!fn) throw new Error("Unknown skill: " + skillId);
+    let last = "no attempt";
+    for (let i = 0; i < 20; i++) {
+      try {
+        const rng = makeRng(((seed >>> 0) + i * 9973) || 1);
+        const q = fn(rng, opts);
+        const err = looksBad(q);
+        if (err) { last = err; continue; }
+        q.seed = seed;
+        q.id = skillId + "-" + seed + "-" + i;
+        return q;
+      } catch (e) {
+        last = e && e.message ? e.message : String(e);
+      }
+    }
+    throw new Error("Could not generate skill " + skillId + ": " + last);
+  }
+
+  /* Official Practice Test 1 — original numbers and contexts, fixed structure. */
+  const PT1_M1_BLUEPRINT = [
+    { skill: "ratio-equivalent", params: { a: 4, b: 9, k: 4, leftName: "cedar saplings", rightName: "pine saplings" } },
+    { skill: "inequality-remaining", params: { N: 28, M: 9, extra: 19, name: "Rowan", goal: "finished bowls to enter a weekend market", unit: "additional bowls" } },
+    { skill: "quadratic-graph-solutions", params: { forceTangentNeg: true, variant: "tangent-neg", h: -3, a: 0.5 } },
+    { skill: "exp-y-intercept", params: { a: 5, b: 2, fn: "g" } },
+    { skill: "linear-plus-extra", params: { k: 3, c: 8, item: "poster", stuff: "ink", unit: "ounces", extraWhy: "to prime the press" } },
+    { skill: "linear-graph-solve", params: { yint: 8, xint: 2, v: 4 } },
+    { skill: "intercept-meaning", params: { m: 6, b: 14, name: "Theo", item: "pressed-leaf cards", time: "weeks" } },
+    { skill: "right-trig-tan", params: { triple: [8, 15, 17] } },
+    { skill: "quadratic-profit-vertex", params: { a: 3, h: 12, k: 216, item: "a mug stall" } },
+    { skill: "exotic-equivalent", params: { a: 3, rName: "k", sName: "n" } },
+    { skill: "systems-find-kx", params: { x: 7, y: 4, coeff: 4 } },
+    { skill: "parallel-at-least-one", params: { m: 5, c: 9 } },
+    { skill: "rectangle-area", params: { L: 13, W: 7 } },
+    { skill: "perpendicular-slope", params: { rise: 5, run: 1, p: 8, q: 3 } },
+    { skill: "vertex-form-min", params: { r: 2, span: 8, c: 20 } },
+    { skill: "percent-up-down", params: { n: 250, P: 120, Q: 20, noun: "subscribers to a shop newsletter" } },
+    { skill: "mean-data", params: { vals: [4, 7, 7, 10, 12, 16] } },
+    { skill: "two-way-probability", params: { a: 18, b: 11, c: 9, d: 14 } },
+    { skill: "circle-circumference", params: { r: 7 } },
+    { skill: "similar-side", params: { s1: 5, k: 3, known: 8 } },
+    { skill: "exponent-simplify", params: { a: 3, m: 4, n: 2 } },
+    { skill: "linear-solve-one", params: { a: 5, x: 9, b: 7 } }
+  ];
+
+  const PT1_M2_HARD_BLUEPRINT = [
+    { skill: "cubic-intercepts-sum", params: { root: 5 } },
+    { skill: "sampling-estimate", params: { N: 1800, n: 60, p: 25, org: "A hiking club" } },
+    { skill: "unit-ribbon-meters", params: { L: 45, W: 30 } },
+    { skill: "supplementary-angles", params: { c1: 3, c2: 5 } },
+    { skill: "linear-before-time", params: { m: 4, b: 90, k: 6, item: "jars on a tasting shelf", when: "noon" } },
+    { skill: "no-real-solution-linear", params: { a: 6, p: 11, q: 4 } },
+    { skill: "plug-into-function", params: { k: 7, n: 4 } },
+    { skill: "exponential-growth-compound", params: { P0: 640, r: 5, year: 2016, noun: "frogs in a wetland colony" } },
+    { skill: "percent-inequality", params: { p: 15, q: 7, k: 24 } },
+    { skill: "circle-chord-right-angle", params: { h: 3, k: -2, a: 4, n: 9 } },
+    { skill: "quadratic-cost-items", params: { a: 2, vert: 4, c: 90 } },
+    { skill: "function-shift", params: { x1: 1, y1: 8, x2: 5, y2: 3, h: 2, v: 6 } },
+    { skill: "factoring-find-r", params: { m: 5 } },
+    { skill: "radians-cos", params: { kind: "pi12" } },
+    { skill: "linear-solve-for-c", params: { m: 3, b: 5, c: 6 } },
+    { skill: "perpendicular-standard-form", params: { a: 2, b: 5, c: 11, d: 7 } },
+    { skill: "slope-raw-scaled", params: { p: 2, q: 5, c: 40, d: 8 } },
+    { skill: "triangle-in-triangle", params: { a: 8, t: 3 } },
+    { skill: "custom-regressions", params: { p: 3, other: 16 } },
+    { skill: "two-ways-factor", params: { pack: { a: 6, n: 13, c: 6, p: 2, q: 3, j: 3, k: 2 } } },
+    { skill: "infinite-systems-ratio", params: { a: 3, b: 4, c: 2, d: 5, lam: 20, n: 6, e: 2 } },
+    { skill: "extracting-key-info", params: { Va: 90, Ha: 5, k: 4, j: 3, Hb: 6 } }
+  ];
+
+  const PT1_M2_STANDARD_SKILLS = [
+    "ratio-equivalent", "inequality-remaining", "exp-y-intercept", "linear-plus-extra",
+    "intercept-meaning", "right-trig-tan", "rectangle-area", "parallel-at-least-one",
+    "systems-find-kx", "mean-data", "two-way-probability", "circle-circumference",
+    "similar-side", "exponent-simplify", "linear-solve-one", "sampling-estimate",
+    "unit-ribbon-meters", "plug-into-function", "percent-up-down", "vertex-form-min",
+    "linear-graph-solve", "exotic-equivalent"
+  ];
+
+  function questionsFromBlueprint(blueprint, baseSeed) {
+    return blueprint.map(function (row, i) {
+      const seed = baseSeed + (i + 1) * 97;
+      return generateSkill(row.skill, seed, row.params || {});
+    });
+  }
+
+  function generatePracticeModule(testId, module, kind, seed) {
+    testId = Number(testId) || 1;
+    module = Number(module) || 1;
+    kind = kind || (module === 1 ? "standard" : "hard");
+    if (seed == null) seed = 100000 * testId + 10000 * module + (kind === "hard" ? 2 : 1);
+    if (testId === 1 && module === 1) {
+      return { testId: 1, module: 1, kind: "standard", seed: seed, questions: questionsFromBlueprint(PT1_M1_BLUEPRINT, 110000), durationSec: 35 * 60 };
+    }
+    if (testId === 1 && module === 2 && kind === "hard") {
+      return { testId: 1, module: 2, kind: "hard", seed: seed, questions: questionsFromBlueprint(PT1_M2_HARD_BLUEPRINT, 120000), durationSec: 35 * 60 };
+    }
+    const rng = makeRng(seed >>> 0 || 1);
+    let skills;
+    if (testId === 1 && module === 2) {
+      skills = PT1_M2_STANDARD_SKILLS.slice();
+    } else {
+      const ids = Object.keys(SKILL_FNS);
+      const mix = (kind === "hard")
+        ? ids.filter(function (id) { const d = SKILL_META[id].defaultDiff; return d === "medium" || d === "hard"; })
+        : ids.filter(function (id) { const d = SKILL_META[id].defaultDiff; return d === "easy" || d === "medium"; });
+      skills = [];
+      const pool = shuffle(rng, mix);
+      for (let i = 0; i < 22; i++) skills.push(pool[i % pool.length]);
+    }
+    const questions = [];
+    for (let i = 0; i < 22; i++) {
+      const qSeed = irand(rng, 1, 1e9);
+      questions.push(generateSkill(skills[i], qSeed));
+    }
+    return { testId: testId, module: module, kind: kind, seed: seed, questions: questions, durationSec: 35 * 60 };
+  }
+
+  function generateSimilarSet(skillId, count, seed, vary) {
+    count = count || 6;
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const q = generateSkill(skillId, (seed || 1) + (i + 1) * 7919, vary || {});
+      out.push(q);
+    }
+    return out;
+  }
+
+
   const SATMath = {
     TOPICS: TOPICS,
     DOMAINS: DOMAINS,
     LESSONS: LESSONS,
+    SKILL_META: SKILL_META,
     generate: generate,
     generateExam: generateExam,
+    generateSkill: generateSkill,
+    generatePracticeModule: generatePracticeModule,
+    generateSimilarSet: generateSimilarSet,
     sameAnswer: sameAnswer,
     parseNum: parseNum,
     looksBad: looksBad,
     makeRng: makeRng,
-    version: "1.0.0-batch1"
+    HARD_THRESHOLD: 15,
+    PRACTICE_TEST_COUNT: 4,
+    MODULE_DURATION_SEC: 35 * 60,
+    version: "1.1.0-practice-tests"
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = SATMath;

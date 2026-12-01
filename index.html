@@ -16,7 +16,7 @@
   <header id="site-header">
     <div class="topbar">
       <a href="#/" id="home" class="brand">
-        <img src="favicon.svg?v=__V__" alt="" width="22" height="22">
+        <img src="favicon.svg?v=__V__" alt="" width="24" height="24">
         <span>Maple Math</span>
       </a>
       <nav class="top-nav" id="top-nav">
@@ -43,6 +43,15 @@
     <p>Maple Math is a personal SAT Math practice tool. Original questions — not affiliated with College Board or any commercial prep site.</p>
   </footer>
   <div id="modal-root" hidden></div>
+
+  <div id="formula-sheet" hidden role="dialog" aria-labelledby="fs-title">
+    <div class="fs-title" id="fs-drag">
+      <span id="fs-title">Formula Sheet</span>
+      <button type="button" class="modal-x" id="fs-close" aria-label="Close formula sheet">×</button>
+    </div>
+    <div class="fs-body" id="fs-body"></div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js" crossorigin></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/contrib/auto-render.min.js" crossorigin></script>
   <script src="generators.js?v=__V__"></script>

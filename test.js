@@ -136,6 +136,103 @@ try {
   fail("exam save/resume: " + (e && e.message ? e.message : e));
 }
 
+
+function practiceTestSuite() {
+  const m1 = SATMath.generatePracticeModule(1, 1, "standard");
+  const m2h = SATMath.generatePracticeModule(1, 2, "hard");
+  const m2s = SATMath.generatePracticeModule(1, 2, "standard");
+  [m1, m2h, m2s].forEach((mod, i) => {
+    const name = ["PT1 M1", "PT1 M2 hard", "PT1 M2 standard"][i];
+    if (!mod || !mod.questions || mod.questions.length !== 22) {
+      fail(name + " did not generate 22 questions");
+      return;
+    }
+    generated += mod.questions.length;
+    mod.questions.forEach((q, idx) => {
+      const bad = SATMath.looksBad(q);
+      if (bad) fail(name + " Q" + (idx + 1) + ": " + bad);
+    });
+  });
+
+  function expectAns(mod, n, expected, label) {
+    const q = mod.questions[n - 1];
+    if (!q) { fail(label + " missing"); return; }
+    const val = q.answerValue != null ? q.answerValue : q.answer;
+    if (!SATMath.sameAnswer(val, expected) && String(val) !== String(expected) && String(q.answerDisplay || "").indexOf(String(expected)) < 0) {
+      fail(label + " expected " + expected + " got " + val + " (" + q.answer + ")");
+    }
+  }
+
+  expectAns(m1, 1, 16, "PT1 M1 Q1 ratio");
+  expectAns(m1, 2, 19, "PT1 M1 Q2 remaining");
+  expectAns(m1, 11, 28, "PT1 M1 Q11 kx");
+  expectAns(m1, 13, 91, "PT1 M1 Q13 area");
+  expectAns(m1, 14, "1/5", "PT1 M1 Q14 perp slope");
+  expectAns(m1, 20, 24, "PT1 M1 Q20 similar");
+  expectAns(m1, 22, 9, "PT1 M1 Q22 linear");
+  expectAns(m2h, 1, 120, "PT1 M2 Q1 cubic sum");
+  expectAns(m2h, 2, 450, "PT1 M2 Q2 sampling");
+  expectAns(m2h, 5, 114, "PT1 M2 Q5 before-time");
+  expectAns(m2h, 12, 14, "PT1 M2 Q12 shift");
+  expectAns(m2h, 17, 20, "PT1 M2 Q17 slope");
+  expectAns(m2h, 18, 5, "PT1 M2 Q18 triangle-in-triangle");
+  expectAns(m2h, 19, 16, "PT1 M2 Q19 regression");
+  expectAns(m2h, 20, 5, "PT1 M2 Q20 factor j+k");
+  expectAns(m2h, 22, 144, "PT1 M2 Q22 volume");
+
+  const weak = m2h.questions.map((q, i) => q.flagWeak ? i + 1 : null).filter(Boolean);
+  const wantWeak = [5, 10, 11, 13, 17, 18, 19, 22];
+  if (JSON.stringify(weak) !== JSON.stringify(wantWeak)) fail("flagWeak questions were " + weak + " expected " + wantWeak);
+
+  if (SATMath.HARD_THRESHOLD !== 15) fail("HARD_THRESHOLD should be 15");
+  if (SATMath.PRACTICE_TEST_COUNT !== 4) fail("PRACTICE_TEST_COUNT should be 4");
+
+  const pt2m1 = SATMath.generatePracticeModule(2, 1, "standard");
+  const pt3m2 = SATMath.generatePracticeModule(3, 2, "hard");
+  if (!pt2m1.questions || pt2m1.questions.length !== 22) fail("PT2 M1 should have 22 questions");
+  else generated += pt2m1.questions.length;
+  if (!pt3m2.questions || pt3m2.questions.length !== 22) fail("PT3 M2 hard should have 22 questions");
+  else generated += pt3m2.questions.length;
+  if (pt2m1.questions[0] && m1.questions[0] && pt2m1.questions[0].stem === m1.questions[0].stem) {
+    fail("PT2 Module 1 should not reuse PT1 wording");
+  }
+
+  const sim = SATMath.generateSimilarSet("slope-raw-scaled", 6, 4242);
+  if (!sim || sim.length !== 6) fail("similar set should have 6 items");
+  else {
+    generated += sim.length;
+    const official = String(m2h.questions[16].answer);
+    const varied = sim.some((q) => String(q.answer) !== official);
+    if (!varied) fail("similar slope-raw-scaled answers should vary from the official item");
+  }
+  const simTri = SATMath.generateSimilarSet("triangle-in-triangle", 4, 77);
+  if (simTri.length) generated += simTri.length;
+  if (!simTri.some((q) => String(q.answer) !== String(m2h.questions[17].answer))) {
+    fail("similar triangle-in-triangle answers should vary");
+  }
+
+  assert.strictEqual(ExamState.estimateScore(22, 22, "hard"), 800);
+  assert.strictEqual(ExamState.estimateScore(15, 10, "hard"), 590);
+  assert.strictEqual(ExamState.estimateScore(14, 16, "standard"), 590);
+  const range = ExamState.predictedRange([660, 640]);
+  assert.strictEqual(range.lo, 620);
+  assert.strictEqual(range.hi, 680);
+  assert.strictEqual(range.mean, 650);
+  if (ExamState.estimateScore(0, 0, "hard") < 200 || ExamState.estimateScore(0, 0, "hard") > 800) {
+    fail("estimate should stay in 200–800");
+  }
+
+  const kindHard = 16 >= SATMath.HARD_THRESHOLD ? "hard" : "standard";
+  const kindStd = 14 >= SATMath.HARD_THRESHOLD ? "hard" : "standard";
+  if (kindHard !== "hard" || kindStd !== "standard") fail("adaptive threshold kind");
+}
+
+try {
+  practiceTestSuite();
+} catch (e) {
+  fail("practice tests: " + (e && e.message ? e.message : e));
+}
+
 if (failed) {
   console.error("FAILED " + failed + " checks after " + generated + " questions");
   const shown = errors.slice(0, 25);
@@ -143,4 +240,4 @@ if (failed) {
   if (errors.length > 25) console.error(" ... and " + (errors.length - 25) + " more");
   process.exit(1);
 }
-console.log("OK: " + generated + " questions across " + SATMath.TOPICS.length + " topics, 8 exams, no NaN, answers valid. Exam save/resume/pause checks passed.");
+console.log("OK: " + generated + " questions across " + SATMath.TOPICS.length + " topics, 8 exams, practice tests, no NaN, answers valid. Exam save/resume/pause and scoring checks passed.");

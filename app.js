@@ -29,12 +29,12 @@
   }
 
   function defaultState() {
-    return { topics: {}, queue: [], exams: [], exam: null, selectedLevel: null };
+    return { topics: {}, queue: [], exams: [], exam: null, selectedLevel: null, practiceTests: emptyPracticeTests(), similarStats: { attempted: 0, correct: 0 } };
   }
   function loadState() {
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE) || "null");
-      const s = Object.assign(defaultState(), raw || {});
+      const s = migrateState(Object.assign(defaultState(), raw || {}));
       if (s.exam) s.exam = ES.migrate(s.exam, Date.now());
       return s;
     } catch (e) {
@@ -179,10 +179,14 @@
     el.textContent = ES.formatTime(left);
     el.classList.toggle("warn", left < 5 * 60 * 1000 && left >= 60 * 1000);
     el.classList.toggle("urgent", left < 60 * 1000);
-    if (left <= 0 && !state.exam.paused) submitExam(true);
+    if (left <= 0 && !state.exam.paused) {
+      if (state.exam.testId) submitPracticeModule(true);
+      else submitExam(true);
+    }
   }
   function startTimer() {
     stopTimer();
+    if (state.exam && !state.exam.paused && !state.exam.lastTick) state.exam.lastTick = Date.now();
     tickClock();
     timerId = setInterval(tickClock, 250);
   }
@@ -192,6 +196,10 @@
     if (v.name === "lessons") return "#/lessons";
     if (v.name === "bank") return "#/bank";
     if (v.name === "exams") return "#/exams";
+    if (v.name === "results") return "#/exams/" + (v.testId || 1) + "/results";
+    if (v.name === "review") return "#/exams/" + (v.testId || 1) + "/review/" + (v.qIndex || 1);
+    if (v.name === "module-break") return "#/exam";
+    if (v.name === "similar") return "#/similar";
     if (v.name === "course") return "#/course";
     if (v.name === "topic") return "#/lesson/" + encodeURIComponent(v.topic);
     if (v.name === "drill") return "#/practice";
@@ -215,7 +223,15 @@
     const p = parts[0];
     if (p === "lessons") return { name: "lessons" };
     if (p === "bank") return { name: "bank" };
-    if (p === "exams") return { name: "exams" };
+    if (p === "exams") {
+      if (parts[2] === "results") return { name: "results", testId: Number(parts[1]) || 1, showAll: view.showAll, recoProblems: view.recoProblems, recoTopics: view.recoTopics };
+      if (parts[2] === "review") return { name: "review", testId: Number(parts[1]) || 1, qIndex: Number(parts[3]) || 1, showSolution: view.name === "review" && view.showSolution };
+      return { name: "exams" };
+    }
+    if (p === "similar") {
+      if (view.name === "similar") return view;
+      return { name: "exams" };
+    }
     if (p === "course") return { name: "course" };
     if (p === "lesson" && parts[1] && M.TOPICS.some((t) => t.id === parts[1])) {
       return { name: "topic", topic: parts[1] };
@@ -226,6 +242,12 @@
     }
     if (p === "exam") {
       if (state.exam) return { name: "exam" };
+      if (view.name === "module-break") return view;
+      const mid = Object.keys(state.practiceTests || {}).find((id) => {
+        const pt = state.practiceTests[id];
+        return pt && pt.session && pt.session.module1Done && !pt.session.module2Started;
+      });
+      if (mid) return { name: "module-break", testId: Number(mid) };
       return { name: "exams" };
     }
     if (p === "exam-review") {
@@ -254,7 +276,7 @@
       const on =
         (n === "lessons" && (name === "lessons" || name === "topic")) ||
         (n === "bank" && (name === "bank" || name === "drill")) ||
-        (n === "exams" && (name === "exams" || name === "exam" || name === "exam-review")) ||
+        (n === "exams" && (name === "exams" || name === "exam" || name === "exam-review" || name === "results" || name === "review" || name === "module-break" || name === "similar")) ||
         (n === "course" && name === "course");
       a.classList.toggle("active", on);
     });
@@ -279,6 +301,10 @@
     else if (view.name === "lessons") { setCalc(false); stopTimer(); app.innerHTML = lessonsHTML(); }
     else if (view.name === "bank") { setCalc(false); stopTimer(); app.innerHTML = bankHTML(); }
     else if (view.name === "exams") { setCalc(false); stopTimer(); app.innerHTML = examsHTML(); }
+    else if (view.name === "results") { setCalc(false); stopTimer(); app.innerHTML = resultsHTML(); }
+    else if (view.name === "review") { setCalc(false); stopTimer(); app.innerHTML = examReviewItemHTML(); }
+    else if (view.name === "module-break") { setCalc(false); stopTimer(); app.innerHTML = moduleBreakHTML(); }
+    else if (view.name === "similar") { setCalc(false); stopTimer(); app.innerHTML = similarHTML(); }
     else if (view.name === "course") { setCalc(false); stopTimer(); app.innerHTML = courseHTML(); }
     else if (view.name === "topic") { setCalc(false); stopTimer(); app.innerHTML = topicHTML(); }
     else if (view.name === "drill") { setCalc(true); stopTimer(); app.innerHTML = drillHTML(); }
@@ -488,49 +514,631 @@
     return html;
   }
 
-  function savedExamCard() {
-    if (!state.exam) return "";
-    const answered = Object.keys(state.exam.answers).filter((k) => {
-      const v = state.exam.answers[k];
-      return v != null && String(v).trim() !== "";
-    }).length;
-    const left = ES.remainingMs(state.exam, Date.now());
-    const paused = !!state.exam.paused;
-    let html = '<div class="card" id="saved-exam" style="margin-bottom:16px">';
-    html += "<h2>Exam saved</h2>";
-    html += "<p>Question " + ((state.exam.index || 0) + 1) + " of " + state.exam.questions.length +
-      " · " + answered + " answered · " + ES.formatTime(left) + " remaining" + (paused ? " (timer paused)" : "") + ".</p>";
-    html += '<div class="q-actions">';
-    html += '<button type="button" class="btn btn-accent" id="resume-exam">Resume exam</button>';
-    html += '<button type="button" class="btn" id="discard-exam">Discard</button>';
+
+  function emptyPracticeTests() {
+    const o = {};
+    for (let i = 1; i <= 4; i++) o[String(i)] = { timeMult: 1, session: null, result: null };
+    return o;
+  }
+  function migrateState(s) {
+    if (!s.practiceTests) s.practiceTests = emptyPracticeTests();
+    for (let i = 1; i <= 4; i++) {
+      const k = String(i);
+      if (!s.practiceTests[k]) s.practiceTests[k] = { timeMult: 1, session: null, result: null };
+    }
+    if (!s.similarStats) s.similarStats = { attempted: 0, correct: 0 };
+    if (s.exam && !s.exam.testId) {
+      s.exam.testId = 1;
+      s.exam.module = s.exam.module || 1;
+      s.exam.timeMult = s.exam.timeMult || 1;
+      if (!s.practiceTests["1"].session) {
+        s.practiceTests["1"].session = { testId: 1, timeMult: s.exam.timeMult, module: s.exam.module || 1, module2Kind: null, module1Done: null };
+      }
+    }
+    if (s.exams && s.exams.length && !s.practiceTests["1"].result && !s._migratedLegacyExams) {
+      const last = s.exams[s.exams.length - 1];
+      s.practiceTests["1"].result = {
+        testId: 1,
+        date: last.date,
+        timeMult: 1,
+        auto: !!last.auto,
+        migrated: true,
+        estimate: ES.estimateFromSingle(last.correct, last.total),
+        module1: { correct: last.correct, total: last.total || 22, kind: "standard", timeUsedMs: null, questions: null, results: null },
+        module2: null
+      };
+      s._migratedLegacyExams = true;
+    }
+    return s;
+  }
+
+  function completedScores() {
+    const out = [];
+    for (let i = 1; i <= 4; i++) {
+      const r = state.practiceTests[String(i)] && state.practiceTests[String(i)].result;
+      if (r && r.estimate != null) out.push(r.estimate);
+    }
+    return out;
+  }
+  function testStatus(id) {
+    const pt = state.practiceTests[String(id)] || {};
+    const live = state.exam && Number(state.exam.testId) === Number(id);
+    if (live || pt.session) return "in-progress";
+    if (pt.result) return "completed";
+    return "not-started";
+  }
+  function adviceFromScores(scores) {
+    if (!scores.length) return "";
+    const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
+    if (mean < 550) {
+      return 'Based on your scores, you should complete <span class="med">easy</span> and <span class="med">medium</span> problems in the <a href="#/bank">question bank</a>.';
+    }
+    if (mean >= 700) {
+      return 'Based on your scores, you should complete <span class="hard">hard</span> problems in the <a href="#/bank">question bank</a>.';
+    }
+    return 'Based on your scores, you should complete <span class="med">medium</span> and <span class="hard">hard</span> problems in the <a href="#/bank">question bank</a>.';
+  }
+
+  function notebookIcon() {
+    return '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="3" y="2" width="12" height="14" rx="1.5" fill="none" stroke="#1a1a1a" stroke-width="1.4"/><path d="M6 5h6M6 8h6M6 11h4" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round"/></svg>';
+  }
+  function barsMini() {
+    return '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="1" y="8" width="3" height="5" fill="#c6e8d1" stroke="#1a1a1a" stroke-width="1"/><rect x="5.5" y="5" width="3" height="8" fill="#f0dcae" stroke="#1a1a1a" stroke-width="1"/><rect x="10" y="2" width="3" height="11" fill="#c44b24" stroke="#1a1a1a" stroke-width="1"/></svg>';
+  }
+  function playIcon() {
+    return '<svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true"><path d="M2 1.2l8 4.3-8 4.3z" fill="#fff"/></svg>';
+  }
+
+  function examsHTML() {
+    const scores = completedScores();
+    const range = ES.predictedRange(scores);
+    let html = '<div class="exams-page">';
+    html += '<div class="pred-block"><div class="pred-label">Predicted score range</div>';
+    html += '<div class="pred-range-row">';
+    html += '<img class="maple-mini" src="favicon.svg" alt="">';
+    if (range) html += '<div class="pred-range">' + range.lo + "–" + range.hi + "</div>";
+    else html += '<div class="pred-range">—</div>';
+    html += '<button type="button" class="pred-info" title="Estimated from your Maple practice test scores. This is an unofficial estimate, not a College Board score." aria-label="About the predicted score">i</button>';
+    html += "</div>";
+    if (range) html += '<p class="pred-advice">' + adviceFromScores(scores) + "</p>";
+    else html += '<p class="pred-advice">Take a practice test to get a predicted score.</p>';
+    html += "</div>";
+    html += '<h2 class="pt-heading">Maple practice tests</h2>';
+    html += '<div class="pt-grid">';
+    for (let i = 1; i <= 4; i++) {
+      const st = testStatus(i);
+      const pt = state.practiceTests[String(i)];
+      html += '<article class="pt-card" data-ptid="' + i + '">';
+      html += '<div class="pt-card-top">' + notebookIcon() + "<h3>Practice Test " + i + "</h3></div>";
+      if (st === "completed" && pt.result) {
+        html += '<div class="pt-score">' + pt.result.estimate + "</div>";
+        html += '<div class="pt-actions">';
+        html += '<a class="btn btn-mint" href="#/exams/' + i + '/results">' + barsMini() + " View results</a>";
+        html += '<button type="button" class="btn-more" data-pt-menu="' + i + '" aria-label="More options">…</button>';
+        html += "</div>";
+      } else if (st === "in-progress") {
+        const ex = (state.exam && Number(state.exam.testId) === i) ? state.exam : null;
+        const left = ex ? ES.remainingMs(ex, Date.now()) : null;
+        html += '<div class="pt-actions">';
+        html += '<button type="button" class="btn btn-ink" data-resume-test="' + i + '">Resume test</button>';
+        if (left != null) html += '<span class="pt-remain">' + ES.formatTime(left) + " left</span>";
+        html += '<button type="button" class="btn-more" data-pt-menu="' + i + '" aria-label="More options">…</button>';
+        html += "</div>";
+      } else {
+        html += '<div class="pt-actions">';
+        html += '<button type="button" class="btn btn-ink" data-start-test="' + i + '">' + playIcon() + " Start test</button>";
+        html += "</div>";
+      }
+      html += "</article>";
+    }
     html += "</div></div>";
     return html;
   }
 
-  function examsHTML() {
-    const qn = state.queue.length;
-    let html = '<div class="page page-narrow exam-hub">';
-    html += '<h1 class="page-title">Exams</h1>';
-    html += '<p class="page-lead">A 22-question, 35-minute practice exam. You can save and exit; the timer pauses until you come back.</p>';
-    html += savedExamCard();
-    html += '<div class="card" id="exam-cta"><h2>Practice exam</h2>';
-    html += "<p>22 mixed questions across the 16 topics. Flag items to revisit, and keep the graphing calculator open on the right.</p>";
-    html += '<div class="q-actions"><button type="button" class="btn btn-accent" id="start-exam">' + (state.exam ? "Start a new exam" : "Start practice exam") + "</button></div>";
-    html += "</div>";
-    if (qn) {
-      html += '<div class="card"><p>You have <strong>' + qn + "</strong> queued “more like this” question" + (qn === 1 ? "" : "s") + " from topics you missed.</p>";
-      html += '<div class="q-actions"><button type="button" class="btn" id="do-queue">Practice missed topics</button></div></div>';
+  function openStartModal(testId) {
+    showModal({
+      title: "Practice Test " + testId,
+      body: "Each module is 22 questions. Choose your timing, then begin Module 1.",
+      actions: [
+        { label: "Standard time  ·  35 min per module", cls: "btn btn-ink", onClick: () => { closeModal(); beginPracticeTest(testId, 1); } },
+        { label: "1.5× time  ·  52:30 per module", cls: "btn", onClick: () => { closeModal(); beginPracticeTest(testId, 1.5); } }
+      ]
+    });
+  }
+
+  function beginPracticeTest(testId, timeMult, replace) {
+    const pt = state.practiceTests[String(testId)];
+    if (pt.session && !replace) { resumePracticeTest(testId); return; }
+    const generated = M.generatePracticeModule(testId, 1, "standard");
+    generated.durationSec = (generated.durationSec || 35 * 60) * timeMult;
+    state.exam = ES.createSession(generated, Date.now());
+    state.exam.testId = testId;
+    state.exam.module = 1;
+    state.exam.timeMult = timeMult;
+    state.exam.timeSpent = {};
+    state.exam.lastTick = Date.now();
+    pt.timeMult = timeMult;
+    pt.session = { testId: testId, timeMult: timeMult, module: 1, module2Kind: null, module1Done: null };
+    saveState();
+    view = { name: "exam" };
+    setHash("#/exam");
+    render();
+  }
+
+  function resumePracticeTest(testId) {
+    const pt = state.practiceTests[String(testId)];
+    if (pt && pt.session && pt.session.module1Done && !state.exam) {
+      view = { name: "module-break", testId: testId };
+      setHash("#/exam");
+      render();
+      return;
     }
-    if (state.exams && state.exams.length) {
-      html += '<div class="card"><h2>Past exams</h2><table class="score-table"><thead><tr><th>Date</th><th>Score</th><th></th></tr></thead><tbody>';
-      state.exams.slice().reverse().forEach((ex) => {
-        html += "<tr><td>" + esc(ex.date) + " Pacific</td><td>" + ex.correct + " / " + ex.total + "</td><td>" + (ex.auto ? "Time ran out" : "") + "</td></tr>";
-      });
-      html += "</tbody></table></div>";
+    if (!state.exam || Number(state.exam.testId) !== Number(testId)) {
+      if (pt && pt.session && !state.exam) {
+        view = { name: "module-break", testId: testId };
+        render();
+        return;
+      }
     }
-    html += "</div>";
+    resumeSavedExam();
+    setHash("#/exam");
+    render();
+  }
+
+  function discardPracticeTest(testId) {
+    showModal({
+      title: "Discard this test?",
+      body: "Your answers from this attempt will be lost. Other practice progress is kept.",
+      actions: [
+        { label: "Discard test", cls: "btn btn-danger", onClick: () => {
+          const pt = state.practiceTests[String(testId)];
+          pt.session = null;
+          if (state.exam && Number(state.exam.testId) === Number(testId)) state.exam = null;
+          saveState();
+          closeModal();
+          render();
+        } },
+        { label: "Keep test", cls: "btn", onClick: closeModal }
+      ]
+    });
+  }
+  function confirmRetake(testId) {
+    showModal({
+      title: "Retake Practice Test " + testId + "?",
+      body: "A new attempt will replace this result after you finish. Your question-bank progress is kept.",
+      actions: [
+        { label: "Retake test", cls: "btn btn-accent", onClick: () => { closeModal(); openStartModal(testId); } },
+        { label: "Cancel", cls: "btn", onClick: closeModal }
+      ]
+    });
+  }
+  function confirmDeleteResult(testId) {
+    showModal({
+      title: "Delete this result?",
+      body: "The saved score and review for Practice Test " + testId + " will be removed. Other progress is kept.",
+      actions: [
+        { label: "Delete result", cls: "btn btn-danger", onClick: () => {
+          state.practiceTests[String(testId)].result = null;
+          saveState();
+          closeModal();
+          go({ name: "exams" });
+        } },
+        { label: "Cancel", cls: "btn", onClick: closeModal }
+      ]
+    });
+  }
+
+  function accumulateTime() {
+    const ex = state.exam;
+    if (!ex || ex.paused) return;
+    const now = Date.now();
+    const last = ex.lastTick || now;
+    const i = ex.index;
+    ex.timeSpent = ex.timeSpent || {};
+    ex.timeSpent[i] = (ex.timeSpent[i] || 0) + Math.max(0, now - last);
+    ex.lastTick = now;
+  }
+
+  function snapshotModule(ex, auto) {
+    const now = Date.now();
+    accumulateTime();
+    storeExamInput();
+    const results = ex.questions.map((q, i) => {
+      const user = ex.answers[i];
+      const ok = gradeExamQuestion(q, user);
+      return { i: i, ok: ok, user: user, timeSpent: (ex.timeSpent && ex.timeSpent[i]) || 0 };
+    });
+    const correct = results.filter((r) => r.ok).length;
+    return {
+      correct: correct,
+      total: ex.questions.length,
+      kind: ex.module === 2 ? (ex.module2Kind || "standard") : "standard",
+      timeUsedMs: ES.timeUsedMs(ex, now),
+      questions: ex.questions,
+      answers: ex.answers,
+      flags: ex.flags,
+      results: results,
+      auto: !!auto,
+      timeSpent: ex.timeSpent || {}
+    };
+  }
+
+  function startModule2(testId) {
+    const pt = state.practiceTests[String(testId)];
+    const done = pt.session && pt.session.module1Done;
+    if (!done) return;
+    const kind = done.correct >= (M.HARD_THRESHOLD || 15) ? "hard" : "standard";
+    const generated = M.generatePracticeModule(testId, 2, kind);
+    const timeMult = pt.timeMult || 1;
+    generated.durationSec = (generated.durationSec || 35 * 60) * timeMult;
+    state.exam = ES.createSession(generated, Date.now());
+    state.exam.testId = testId;
+    state.exam.module = 2;
+    state.exam.module2Kind = kind;
+    state.exam.timeMult = timeMult;
+    state.exam.timeSpent = {};
+    state.exam.lastTick = Date.now();
+    pt.session.module = 2;
+    pt.session.module2Kind = kind;
+    pt.session.module2Started = true;
+    saveState();
+    view = { name: "exam" };
+    setHash("#/exam");
+    render();
+  }
+
+  function finishPracticeTest(testId, auto) {
+    const pt = state.practiceTests[String(testId)];
+    const m1 = pt.session && pt.session.module1Done;
+    const m2 = snapshotModule(state.exam, auto);
+    const allQs = (m1.questions || []).concat(m2.questions || []);
+    const allRes = (m1.results || []).concat((m2.results || []).map((r) => Object.assign({}, r, { i: r.i + 22 })));
+    allQs.forEach((q, i) => {
+      const r = allRes[i];
+      if (q && r) record(q.topic, q.difficulty, !!r.ok, false);
+    });
+    const rec = {
+      testId: testId,
+      date: new Date().toLocaleString("en-US", { timeZone: "America/Los_Angeles" }),
+      timeMult: pt.timeMult || 1,
+      auto: !!auto,
+      migrated: false,
+      estimate: ES.estimateScore(m1.correct, m2.correct, m2.kind),
+      module1: m1,
+      module2: m2
+    };
+    pt.result = rec;
+    pt.session = null;
+    state.exam = null;
+    saveState();
+    view = { name: "results", testId: testId };
+    setHash("#/exams/" + testId + "/results");
+    render();
+  }
+
+  function moduleBreakHTML() {
+    const testId = view.testId || (state.exam && state.exam.testId) || 1;
+    const pt = state.practiceTests[String(testId)];
+    const m1 = pt.session && pt.session.module1Done;
+    if (!m1) return examsHTML();
+    const kind = m1.correct >= (M.HARD_THRESHOLD || 15) ? "Hard" : "Standard";
+    let html = '<div class="results-page" style="padding-top:64px;text-align:center">';
+    html += '<p class="results-kicker">Practice Test ' + testId + "</p>";
+    html += '<h1 class="page-title">Module 1 complete</h1>';
+    html += "<p>You answered <strong>" + m1.correct + " / " + m1.total + "</strong> correctly.</p>";
+    html += "<p>Module 2 will be <strong>" + kind + "</strong>.</p>";
+    html += '<div class="q-actions" style="justify-content:center;margin-top:22px">';
+    html += '<button type="button" class="btn btn-accent" id="continue-m2">Start Module 2</button>';
+    html += '<button type="button" class="btn" id="break-save">Save &amp; Exit</button>';
+    html += "</div></div>";
     return html;
   }
+
+  function moduleArcSVG(mod) {
+    if (!mod || !mod.results || !mod.questions) {
+      const c = (mod && mod.correct) || 0, t = (mod && mod.total) || 22;
+      return donutSVG(t, 0, 0).replace(String(t + "/" + (t + 0)), ""); // fallback unused
+    }
+    const cx = 80, cy = 72, r = 48, sw = 12;
+    const start = 135, sweep = 270, gap = 2;
+    const n = mod.questions.length;
+    function polar(deg) {
+      const a = (deg * Math.PI) / 180;
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    }
+    const colors = { easy: ["#2f8a4e", "#c6e8d1"], medium: ["#c45a12", "#f0dcae"], hard: ["#c01f1f", "#f0c4c4"] };
+    let html = '<svg viewBox="0 0 160 130" width="160" height="130" aria-hidden="true">';
+    let ang = start;
+    for (let i = 0; i < n; i++) {
+      const span = sweep / n;
+      const q = mod.questions[i];
+      const ok = mod.results[i] && mod.results[i].ok;
+      const pair = colors[q.difficulty] || colors.medium;
+      const color = ok ? pair[0] : pair[1];
+      const a0 = ang + gap / 2, a1 = ang + span - gap / 2;
+      const [x0, y0] = polar(a0), [x1, y1] = polar(a1);
+      let dlt = a1 - a0; if (dlt < 0) dlt += 360;
+      html += '<path d="M ' + x0.toFixed(2) + " " + y0.toFixed(2) + " A " + r + " " + r + " 0 " + (dlt > 180 ? 1 : 0) + " 1 " + x1.toFixed(2) + " " + y1.toFixed(2) + '" fill="none" stroke="' + color + '" stroke-width="' + sw + '" stroke-linecap="butt"/>';
+      ang += span;
+    }
+    html += "</svg>";
+    return html;
+  }
+
+  function allResultQuestions(rec) {
+    const out = [];
+    if (rec.module1 && rec.module1.questions) {
+      rec.module1.questions.forEach((q, i) => {
+        const r = rec.module1.results ? rec.module1.results[i] : null;
+        out.push({ q: q, r: r, n: i + 1, module: 1 });
+      });
+    }
+    if (rec.module2 && rec.module2.questions) {
+      rec.module2.questions.forEach((q, i) => {
+        const r = rec.module2.results ? rec.module2.results[i] : null;
+        out.push({ q: q, r: r, n: i + 23, module: 2 });
+      });
+    }
+    return out;
+  }
+
+  function resultsHTML() {
+    const testId = view.testId || 1;
+    const rec = state.practiceTests[String(testId)] && state.practiceTests[String(testId)].result;
+    if (!rec) return examsHTML();
+    const items = allResultQuestions(rec);
+    const missed = items.filter((it) => it.r && !it.r.ok);
+    const weakMap = {};
+    missed.forEach((it) => {
+      const key = it.q.skillId || it.q.topic;
+      if (!weakMap[key]) weakMap[key] = { skillId: it.q.skillId, skillName: it.q.skillName || it.q.topicName, topic: it.q.topic, flagWeak: !!it.q.flagWeak, n: 0 };
+      weakMap[key].n++;
+    });
+    const topics = Object.keys(weakMap).map((k) => weakMap[k]).sort((a, b) => (b.flagWeak - a.flagWeak) || b.n - a.n);
+    let html = '<div class="results-page">';
+    html += '<div class="results-hero"><div class="results-kicker">Practice Test ' + testId + "</div>";
+    html += '<div class="results-score">' + rec.estimate + "</div>";
+    html += '<div class="results-badge">' + (rec.timeMult && rec.timeMult > 1 ? "Taken with 1.5× time" : "Standard time") + "</div>";
+    html += '<p class="est-note">Unofficial estimated SAT Math score (200–800)</p></div>';
+    if (rec.migrated) {
+      html += '<p class="migrated-note">This score was moved from an earlier 22-question exam. Retake for a full two-module review.</p>';
+    }
+    html += '<div class="mod-gauges">';
+    [rec.module1, rec.module2].forEach((mod, idx) => {
+      if (!mod) {
+        html += '<div class="mod-block"><h3>Module ' + (idx + 1) + '</h3><p class="muted">—</p></div>';
+        return;
+      }
+      const title = "Module " + (idx + 1) + (idx === 1 && mod.kind === "hard" ? " — Hard" : (idx === 1 ? " — Standard" : ""));
+      html += '<div class="mod-block"><h3>' + title + "</h3>";
+      html += '<div class="mod-arc">' + (mod.questions ? moduleArcSVG(mod) : donutSVG(mod.correct || 0, 0, (mod.total || 22) - (mod.correct || 0)));
+      html += '<div class="mod-arc-label"><div class="num">' + (mod.correct || 0) + "/" + (mod.total || 22) + '</div><span class="lbl">CORRECT</span></div></div>';
+      const allAnswered = mod.results ? mod.results.every((r) => r.user != null && String(r.user).trim() !== "") : false;
+      html += '<div class="mod-time">All ' + (mod.total || 22) + " answered in<b>" + (mod.timeUsedMs != null && allAnswered ? ES.formatTime(mod.timeUsedMs) : "—") + "</b></div>";
+      html += "</div>";
+    });
+    html += "</div>";
+    html += '<div class="results-toolbar">';
+    if (missed.length) html += '<button type="button" class="btn btn-accent" id="similar-all-missed">Similar problems</button>';
+    html += '<a class="btn" href="#/exams">Back to exams</a>';
+    html += "</div>";
+    if (items.length) {
+      html += '<button type="button" class="see-all-toggle" id="toggle-see-all">' + (view.showAll ? "See all questions ⌃" : "See all questions ⌄") + "</button>";
+      if (view.showAll) {
+        html += '<div class="review-list">';
+        items.forEach((it) => {
+          html += '<a class="review-row ' + (it.r && it.r.ok ? "ok" : "no") + '" href="#/exams/' + testId + "/review/" + it.n + '">';
+          html += "<strong>" + it.n + "</strong><div><strong>" + esc(it.q.skillName || it.q.topicName) + "</strong>";
+          html += '<div class="muted small">' + (it.r && it.r.ok ? "Correct" : "Incorrect") + " · " + esc(it.q.difficulty) + "</div></div></a>";
+        });
+        html += "</div>";
+      }
+    }
+    html += '<div class="reco-card"><button type="button" class="reco-head" data-reco="problems">Recommended problems <span class="reco-count">' + missed.length + '</span><span class="reco-chevron">' + (view.recoProblems ? "⌃" : "⌄") + "</span></button>";
+    if (view.recoProblems) {
+      html += '<div class="reco-body">';
+      if (!missed.length) html += '<p class="muted small">No missed questions on this test.</p>';
+      missed.forEach((it) => {
+        html += '<a class="reco-item" href="#/exams/' + testId + "/review/" + it.n + '"><span>' + it.n + " · " + esc(it.q.skillName || it.q.topicName) + '</span><span class="muted">Review + similar</span></a>';
+      });
+      html += "</div>";
+    }
+    html += "</div>";
+    html += '<div class="reco-card"><button type="button" class="reco-head" data-reco="topics">Recommended topics <span class="reco-count">' + topics.length + '</span><span class="reco-chevron">' + (view.recoTopics ? "⌃" : "⌄") + "</span></button>";
+    if (view.recoTopics) {
+      html += '<div class="reco-body">';
+      if (!topics.length) html += '<p class="muted small">No weak topics from this test.</p>';
+      topics.forEach((t) => {
+        html += '<a class="reco-item" href="#/lesson/' + encodeURIComponent(t.topic) + '"><span>' + esc(t.skillName) + (t.flagWeak ? " · focus" : "") + '</span><span class="muted">Lesson</span></a>';
+      });
+      html += "</div>";
+    }
+    html += "</div></div>";
+    return html;
+  }
+
+  function iconListBtn() { return '<button type="button" class="icon-btn list" id="review-list" aria-label="Question list">' + barsMini() + "</button>"; }
+  function iconCalcBtn() { return '<button type="button" class="icon-btn calc" id="review-calc" aria-label="Calculator"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1.5" width="12" height="13" rx="2" fill="none" stroke="#1a1a1a" stroke-width="1.4"/><rect x="4" y="3.2" width="8" height="2.2" rx="0.5" fill="#1a1a1a"/><circle cx="5.2" cy="8" r="0.8" fill="#1a1a1a"/><circle cx="8" cy="8" r="0.8" fill="#1a1a1a"/><circle cx="10.8" cy="8" r="0.8" fill="#1a1a1a"/><circle cx="5.2" cy="10.4" r="0.8" fill="#1a1a1a"/><circle cx="8" cy="10.4" r="0.8" fill="#1a1a1a"/><circle cx="10.8" cy="10.4" r="0.8" fill="#1a1a1a"/><circle cx="5.2" cy="12.6" r="0.8" fill="#1a1a1a"/><rect x="7.2" y="11.8" width="4.2" height="1.6" rx="0.6" fill="#1a1a1a"/></svg></button>'; }
+  function iconSheetBtn() { return '<button type="button" class="icon-btn sheet" id="review-sheet" aria-label="Formula sheet"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="10" height="12" rx="1.2" fill="none" stroke="#1a1a1a" stroke-width="1.4"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3.5" stroke="#1a1a1a" stroke-width="1.2" stroke-linecap="round"/></svg></button>'; }
+
+  function reviewQuestionHTML(item, opts) {
+    opts = opts || {};
+    const q = item.q, r = item.r || {}, n = item.n;
+    const answered = !!(opts.forceReview || (r && (r.user != null && String(r.user).trim() !== "" || r.ok === true || r.ok === false)));
+    const ok = r && r.ok;
+    let html = '<div class="review-page">';
+    html += '<div class="review-top">';
+    html += opts.backHtml || ('<a class="crumb" href="#/exams/' + (opts.testId || 1) + '/results">← Results</a>');
+    html += '<div class="icon-btns">' + iconListBtn() + iconCalcBtn() + iconSheetBtn() + "</div></div>";
+    html += '<hr class="review-divider">';
+    html += '<div class="tag-row"><span class="domain-pill">' + esc(q.domain || "") + "</span>";
+    html += '<span class="diff-pill ' + q.difficulty + '">' + q.difficulty + "</span>";
+    if (r && r.timeSpent) html += '<span class="time-pill">⏱ ' + ES.formatTime(r.timeSpent) + "</span>";
+    html += "</div>";
+    html += '<div class="skill-head"><span class="q-num-badge">' + n + "</span><h2>" + esc(q.skillName || q.topicName) + "</h2></div>";
+    html += '<div class="q-stem">' + q.stem + "</div>";
+    if (q.type === "mc") {
+      html += '<div class="choices">';
+      (q.choices || []).forEach((c) => {
+        let cls = "choice";
+        let letter = c.key;
+        if (answered) {
+          if (c.key === q.answerKey) { cls += " correct"; letter = "✓"; }
+          else if (c.key === r.user) { cls += " wrong"; letter = "✕"; }
+        } else if (c.key === r.user) cls += " selected";
+        html += '<button type="button" class="' + cls + '" data-choice="' + c.key + '"' + (answered && !opts.allowRetry ? " disabled" : "") + ">";
+        html += '<span class="letter' + (answered && c.key === q.answerKey ? " ok-swap" : "") + '">' + letter + "</span><span>" + c.text + "</span></button>";
+      });
+      html += "</div>";
+    } else {
+      const val = r.user == null || String(r.user).trim() === "" ? (opts.live ? "" : "(blank)") : esc(r.user);
+      if (answered && !opts.live) {
+        html += '<div class="grid-box ' + (ok ? "ok" : "no") + '">' + val + '<span class="mark ' + (ok ? "ok" : "no") + '">' + (ok ? "✓" : "✕") + "</span></div>";
+      } else {
+        html += '<div class="grid-box"><input type="text" id="grid" inputmode="decimal" autocomplete="off" value="' + esc(r.user || "") + '"' + (answered && !opts.allowRetry ? " disabled" : "") + "></div>";
+        if (!answered) html += ' <button type="button" class="btn" id="check-grid">Check</button>';
+      }
+    }
+    if (opts.showSolution && q.explanation) {
+      html += '<div class="explain solution-box"><h3>Solution</h3>' + q.explanation + "</div>";
+    }
+    html += '<div class="review-foot">';
+    if (opts.retryId) html += '<button type="button" class="btn btn-accent" id="' + opts.retryId + '">↻  Retry problem</button>';
+    if (opts.prevNext) {
+      html += '<div class="review-nav">';
+      html += opts.prevNext.prev ? '<a href="' + opts.prevNext.prev + '">← Prev</a>' : '<span class="muted">← Prev</span>';
+      html += opts.prevNext.next ? '<a href="' + opts.prevNext.next + '">Next →</a>' : '<span class="muted">Next →</span>';
+      html += "</div>";
+    }
+    html += '<button type="button" class="link-strong" id="see-solution">See solution</button>';
+    html += '<button type="button" class="link-strong push" id="solve-similar">Solve a similar problem ↗</button>';
+    html += "</div></div>";
+    return html;
+  }
+
+  function examReviewItemHTML() {
+    const testId = view.testId || 1;
+    const rec = state.practiceTests[String(testId)] && state.practiceTests[String(testId)].result;
+    if (!rec) return examsHTML();
+    const items = allResultQuestions(rec);
+    const n = view.qIndex || 1;
+    const item = items.find((it) => it.n === n) || items[0];
+    if (!item) return resultsHTML();
+    const prev = n > 1 ? "#/exams/" + testId + "/review/" + (n - 1) : null;
+    const next = n < items.length ? "#/exams/" + testId + "/review/" + (n + 1) : null;
+    return reviewQuestionHTML(item, {
+      testId: testId,
+      forceReview: true,
+      showSolution: !!view.showSolution,
+      retryId: "retry-problem",
+      prevNext: { prev: prev, next: next }
+    });
+  }
+
+  function launchSimilar(spec) {
+    const items = [];
+    (spec.skills || []).forEach((skillId) => {
+      const set = M.generateSimilarSet(skillId, spec.perSkill || 4, ((Math.random() * 1e9) | 0) + 1);
+      set.forEach((q) => items.push(q));
+    });
+    if (!items.length) return;
+    view = { name: "similar", items: items, index: 0, answered: false, picked: null, gridVal: "", wasCorrect: null, back: spec.back || { name: "exams" }, correctCount: 0 };
+    setHash("#/similar");
+    render();
+  }
+
+  function similarHTML() {
+    const items = view.items || [];
+    const i = view.index || 0;
+    const q = items[i];
+    if (!q) return examsHTML();
+    const r = view.answered ? { user: q.type === "mc" ? view.picked : view.gridVal, ok: view.wasCorrect } : { user: view.gridVal };
+    const backHref = view.back && view.back.hash ? view.back.hash : "#/exams";
+    let html = reviewQuestionHTML({ q: q, r: r, n: i + 1 }, {
+      backHtml: '<a class="crumb" href="' + backHref + '" id="leave-similar">← Back</a>',
+      forceReview: view.answered,
+      showSolution: view.answered && view.showSolution,
+      allowRetry: false,
+      live: !view.answered,
+      prevNext: {
+        prev: i > 0 ? "#/similar" : null,
+        next: i < items.length - 1 ? "#/similar" : null
+      }
+    });
+    html = html.replace("See solution", view.answered ? "See solution" : "See solution");
+    const prog = '<p class="muted small" style="text-align:center;margin-top:-8px">Similar practice · ' + (i + 1) + " of " + items.length + " · " + (view.correctCount || 0) + " correct</p>";
+    return html.replace('<hr class="review-divider">', '<hr class="review-divider">' + prog);
+  }
+
+  /* Formula sheet */
+  function formulaSheetBody() {
+    const ink = "#1a1a1a";
+    function item(svg, f) { return '<div class="fs-item">' + svg + '<div class="f">' + f + "</div></div>"; }
+    const circle = '<svg width="70" height="54" viewBox="0 0 70 54"><circle cx="28" cy="27" r="16" fill="none" stroke="' + ink + '" stroke-width="1.6"/><line x1="28" y1="27" x2="44" y2="27" stroke="' + ink + '" stroke-width="1.2"/><text x="33" y="24" font-size="8" font-family="DM Sans,sans-serif">r</text></svg>';
+    const rect = '<svg width="70" height="54" viewBox="0 0 70 54"><rect x="12" y="14" width="40" height="26" fill="none" stroke="' + ink + '" stroke-width="1.6"/><text x="28" y="12" font-size="8" font-family="DM Sans,sans-serif">ℓ</text><text x="54" y="30" font-size="8" font-family="DM Sans,sans-serif">w</text></svg>';
+    const tri = '<svg width="70" height="54" viewBox="0 0 70 54"><path d="M12 42 L58 42 L28 12 Z" fill="none" stroke="' + ink + '" stroke-width="1.6"/><line x1="28" y1="12" x2="28" y2="42" stroke="' + ink + '" stroke-width="1" stroke-dasharray="2 2"/><text x="30" y="30" font-size="8" font-family="DM Sans,sans-serif">h</text><text x="30" y="51" font-size="8" font-family="DM Sans,sans-serif">b</text></svg>';
+    const pyth = '<svg width="70" height="54" viewBox="0 0 70 54"><path d="M12 42 L12 16 L52 42 Z" fill="none" stroke="' + ink + '" stroke-width="1.6"/><rect x="12" y="34" width="8" height="8" fill="none" stroke="' + ink + '" stroke-width="1"/><text x="6" y="30" font-size="8" font-family="DM Sans,sans-serif">a</text><text x="30" y="51" font-size="8" font-family="DM Sans,sans-serif">b</text><text x="34" y="26" font-size="8" font-family="DM Sans,sans-serif">c</text></svg>';
+    const t3060 = '<svg width="80" height="58" viewBox="0 0 80 58"><path d="M8 50 L68 50 L8 28 Z" fill="none" stroke="' + ink + '" stroke-width="1.6"/><rect x="8" y="42" width="8" height="8" fill="none" stroke="' + ink + '" stroke-width="1"/><text x="10" y="26" font-size="7" font-family="DM Sans,sans-serif">60°</text><text x="52" y="48" font-size="7" font-family="DM Sans,sans-serif">30°</text><text x="34" y="36" font-size="7" font-family="DM Sans,sans-serif">2x</text><text x="0" y="42" font-size="7" font-family="DM Sans,sans-serif">x</text><text x="32" y="57" font-size="7" font-family="DM Sans,sans-serif">x√3</text></svg>';
+    const t4545 = '<svg width="80" height="58" viewBox="0 0 80 58"><path d="M10 50 L10 14 L46 50 Z" fill="none" stroke="' + ink + '" stroke-width="1.6"/><text x="12" y="12" font-size="7" font-family="DM Sans,sans-serif">45°</text><text x="38" y="48" font-size="7" font-family="DM Sans,sans-serif">45°</text><text x="22" y="57" font-size="7" font-family="DM Sans,sans-serif">s</text><text x="0" y="34" font-size="7" font-family="DM Sans,sans-serif">s</text><text x="28" y="30" font-size="7" font-family="DM Sans,sans-serif">s√2</text></svg>';
+    const prism = '<svg width="70" height="54" viewBox="0 0 70 54"><path d="M14 20 L40 20 L52 12 L26 12 Z M14 20 L14 40 L40 40 L40 20 M40 40 L52 32 L52 12" fill="none" stroke="' + ink + '" stroke-width="1.4"/></svg>';
+    const cyl = '<svg width="70" height="54" viewBox="0 0 70 54"><ellipse cx="32" cy="14" rx="16" ry="6" fill="none" stroke="' + ink + '" stroke-width="1.4"/><line x1="16" y1="14" x2="16" y2="38" stroke="' + ink + '" stroke-width="1.4"/><line x1="48" y1="14" x2="48" y2="38" stroke="' + ink + '" stroke-width="1.4"/><ellipse cx="32" cy="38" rx="16" ry="6" fill="none" stroke="' + ink + '" stroke-width="1.4"/></svg>';
+    const sphere = '<svg width="70" height="54" viewBox="0 0 70 54"><circle cx="32" cy="27" r="16" fill="none" stroke="' + ink + '" stroke-width="1.5"/><ellipse cx="32" cy="27" rx="16" ry="6" fill="none" stroke="' + ink + '" stroke-width="1.1"/></svg>';
+    const cone = '<svg width="70" height="54" viewBox="0 0 70 54"><ellipse cx="32" cy="40" rx="16" ry="6" fill="none" stroke="' + ink + '" stroke-width="1.4"/><line x1="16" y1="40" x2="32" y2="10" stroke="' + ink + '" stroke-width="1.4"/><line x1="48" y1="40" x2="32" y2="10" stroke="' + ink + '" stroke-width="1.4"/></svg>';
+    const pyr = '<svg width="70" height="54" viewBox="0 0 70 54"><path d="M32 8 L12 40 L32 48 L52 40 Z M32 8 L32 48 M12 40 L52 40" fill="none" stroke="' + ink + '" stroke-width="1.4"/></svg>';
+    let html = '<div class="fs-grid">';
+    html += item(circle, "A = πr² · C = 2πr");
+    html += item(rect, "A = ℓw");
+    html += item(tri, "A = ½bh");
+    html += item(pyth, "c² = a² + b²");
+    html += item(t3060, "30-60-90");
+    html += item(t4545, "45-45-90");
+    html += item(prism, "V = ℓwh");
+    html += item(cyl, "V = πr²h");
+    html += item(sphere, "V = ⁴⁄₃πr³");
+    html += item(cone, "V = ⅓πr²h");
+    html += item(pyr, "V = ⅓ℓwh");
+    html += "</div>";
+    html += '<ul class="fs-notes">';
+    html += "<li>There are 360 degrees of arc in a circle.</li>";
+    html += "<li>There are 2π radians of arc in a circle.</li>";
+    html += "<li>The sum of the measures of the angles of a triangle is 180 degrees.</li>";
+    html += "</ul>";
+    return html;
+  }
+  function openFormulaSheet() {
+    const el = $("#formula-sheet");
+    const body = $("#fs-body");
+    if (!el) return;
+    if (body && !body.dataset.ready) { body.innerHTML = formulaSheetBody(); body.dataset.ready = "1"; }
+    el.hidden = false;
+  }
+  function closeFormulaSheet() {
+    const el = $("#formula-sheet");
+    if (el) el.hidden = true;
+  }
+  function initFormulaSheet() {
+    const el = $("#formula-sheet");
+    if (!el || el.dataset.ready) return;
+    el.dataset.ready = "1";
+    const body = $("#fs-body");
+    if (body) body.innerHTML = formulaSheetBody();
+    const close = $("#fs-close");
+    if (close) close.onclick = closeFormulaSheet;
+    const bar = $("#fs-drag");
+    let drag = null;
+    if (bar) bar.addEventListener("mousedown", (e) => {
+      if (e.target.closest && e.target.closest("#fs-close")) return;
+      drag = { x: e.clientX, y: e.clientY, l: el.offsetLeft, t: el.offsetTop };
+      e.preventDefault();
+    });
+    document.addEventListener("mousemove", (e) => {
+      if (!drag) return;
+      el.style.left = Math.max(0, drag.l + (e.clientX - drag.x)) + "px";
+      el.style.top = Math.max(0, drag.t + (e.clientY - drag.y)) + "px";
+    });
+    document.addEventListener("mouseup", () => { drag = null; });
+  }
+
 
   function topicHTML() {
     const t = M.TOPICS.find((x) => x.id === view.topic);
@@ -579,39 +1187,16 @@
     if (view.name !== "drill") return bankHTML();
     const q = view.question;
     const n = (view.count || 0) + 1;
-    let html = '<div class="q-wrap">';
-    html += '<div class="drill-top">';
-    html += '<a class="crumb" href="#/bank" id="leave-drill">← Question Bank</a></div>';
-    html += '<p class="muted small" style="margin-bottom:8px"><span class="diff-pill ' + q.difficulty + '">' + q.difficulty + "</span> " + esc(q.topicName) + (view.mode === "queue" ? " · more like this" : "") + " · Question " + n + "</p>";
-    html += '<div class="q-stem">' + q.stem + "</div>";
-    if (q.type === "mc") {
-      html += '<div class="choices">';
-      q.choices.forEach((c) => {
-        let cls = "choice";
-        if (view.answered) {
-          if (c.key === q.answerKey) cls += " correct";
-          else if (c.key === view.picked) cls += " wrong";
-        } else if (c.key === view.picked) cls += " selected";
-        html += '<button type="button" data-choice="' + c.key + '" class="' + cls + '"' + (view.answered ? " disabled" : "") + ">";
-        html += '<span class="letter">' + c.key + "</span><span>" + c.text + "</span></button>";
-      });
-      html += "</div>";
-    } else {
-      html += "<p class=\"small muted\">Enter your answer (an integer, a decimal, or a fraction like 3/4).</p>";
-      html += '<div class="grid-in"><input type="text" id="grid" inputmode="decimal" autocomplete="off" value="' + esc(view.gridVal || "") + '"' + (view.answered ? " disabled" : "") + ">";
-      if (!view.answered) html += '<button type="button" class="btn" id="check-grid">Check</button>';
-      html += "</div>";
-    }
-    if (view.answered) {
-      html += '<div class="explain"><div class="fb ' + (view.wasCorrect ? "ok" : "no") + '">' + (view.wasCorrect ? "Correct." : "Not quite.") ;
-      if (!view.wasCorrect) html += " The answer is " + q.answerDisplay + ".";
-      html += "</div><h3>Here's the work</h3>" + q.explanation + "</div>";
-      html += '<div class="q-actions"><button type="button" class="btn btn-accent" id="next-q">' + (view.wasCorrect ? "Next question" : "Try another like this") + "</button></div>";
-    } else {
-      html += "";
-    }
-    html += "</div>";
-    return html;
+    const r = view.answered
+      ? { user: q.type === "mc" ? view.picked : view.gridVal, ok: view.wasCorrect }
+      : { user: view.gridVal };
+    return reviewQuestionHTML({ q: q, r: r, n: n }, {
+      backHtml: '<a class="crumb" href="#/bank" id="leave-drill">← Question Bank</a>',
+      forceReview: !!view.answered,
+      showSolution: !!(view.answered && view.showSolution),
+      live: !view.answered,
+      retryId: view.answered ? "next-q" : null
+    }).replace(">↻  Retry problem<", view.answered ? ">" + (view.wasCorrect ? "Next question" : "Try another like this") + "<" : ">↻  Retry problem<");
   }
 
   function gradeCurrent(user) {
@@ -641,10 +1226,7 @@
       resumeSavedExam();
       return;
     }
-    const generated = M.generateExam();
-    state.exam = ES.createSession(generated, Date.now());
-    saveState();
-    view = { name: "exam" };
+    openStartModal(1);
   }
   function resumeSavedExam() {
     if (!state.exam) return;
@@ -661,8 +1243,13 @@
   }
   function saveAndExit() {
     if (!state.exam) return;
+    accumulateTime();
     storeExamInput();
     ES.pause(state.exam, Date.now());
+    if (state.exam.testId) {
+      const pt = state.practiceTests[String(state.exam.testId)];
+      if (pt && pt.session) pt.session.module = state.exam.module || 1;
+    }
     saveState();
     stopTimer();
     view = { name: "exams" };
@@ -681,10 +1268,15 @@
   function examChromeHTML(ex, i, left) {
     let html = '<div class="exam-chrome"><div class="exam-chrome-inner">';
     html += '<a href="#/exams" class="brand" id="exam-home"><img src="favicon.svg" alt="" width="20" height="20"><span>Maple Math</span></a>';
+    if (ex.testId) {
+      const kind = ex.module === 2 ? (ex.module2Kind === "hard" ? " — Hard" : " — Standard") : "";
+      html += '<span class="exam-mod-label">Practice Test ' + ex.testId + " · Module " + (ex.module || 1) + kind + "</span>";
+    }
     html += '<button type="button" class="q-index" id="exam-qmenu">Question ' + (i + 1) + " of " + ex.questions.length + "</button>";
     html += '<button type="button" class="btn btn-sm" id="exam-flag">' + (ex.flags[i] ? "Flagged" : "Flag") + "</button>";
     html += '<div class="exam-spacer"></div>';
     html += '<div class="timer-box' + (left < 60 * 1000 ? " urgent" : left < 5 * 60 * 1000 ? " warn" : "") + '" id="clock">' + ES.formatTime(left) + "</div>";
+    html += iconCalcBtn() + iconSheetBtn();
     html += '<button type="button" class="btn btn-sm" id="exam-save-exit">Save &amp; Exit</button>';
     html += "</div>";
     if (qmenuOpen) {
@@ -731,7 +1323,7 @@
     html += '<div class="q-actions">';
     html += '<button type="button" class="btn" id="exam-prev"' + (i === 0 ? " disabled" : "") + ">Back</button>";
     if (i < ex.questions.length - 1) html += '<button type="button" class="btn btn-accent" id="exam-next">Next</button>';
-    html += '<button type="button" class="btn" id="exam-submit">Submit exam</button>';
+    html += '<button type="button" class="btn" id="exam-submit">' + (ex.testId ? "Submit module" : "Submit exam") + '</button>';
     html += "</div></div>";
     return html;
   }
@@ -751,6 +1343,30 @@
     if (user == null || String(user).trim() === "") return false;
     if (q.type === "mc") return user === q.answerKey;
     return M.sameAnswer(user, q.answer);
+  }
+
+
+  function submitPracticeModule(auto) {
+    stopTimer();
+    accumulateTime();
+    storeExamInput();
+    const ex = state.exam;
+    if (!ex || !ex.testId) { submitExam(auto); return; }
+    const testId = ex.testId;
+    const pt = state.practiceTests[String(testId)];
+    if (ex.module === 2) {
+      finishPracticeTest(testId, auto);
+      return;
+    }
+    const snap = snapshotModule(ex, auto);
+    pt.session = pt.session || { testId: testId, timeMult: ex.timeMult || 1, module: 1, module2Kind: null, module1Done: null };
+    pt.session.module1Done = snap;
+    pt.session.module = 1;
+    state.exam = null;
+    saveState();
+    view = { name: "module-break", testId: testId };
+    setHash("#/exam");
+    render();
   }
 
   function submitExam(auto) {
@@ -996,29 +1612,187 @@
       };
     });
     document.querySelectorAll("[data-jump]").forEach((btn) => {
-      btn.onclick = () => { storeExamInput(); state.exam.index = Number(btn.getAttribute("data-jump")); qmenuOpen = false; saveState(); render(); };
+      btn.onclick = () => { accumulateTime(); storeExamInput(); state.exam.index = Number(btn.getAttribute("data-jump")); state.exam.lastTick = Date.now(); qmenuOpen = false; saveState(); render(); };
     });
     const prev = $("#exam-prev");
-    if (prev) prev.onclick = () => { storeExamInput(); if (state.exam.index > 0) state.exam.index--; saveState(); render(); };
+    if (prev) prev.onclick = () => { accumulateTime(); storeExamInput(); if (state.exam.index > 0) state.exam.index--; state.exam.lastTick = Date.now(); saveState(); render(); };
     const nxt = $("#exam-next");
-    if (nxt) nxt.onclick = () => { storeExamInput(); if (state.exam.index < state.exam.questions.length - 1) state.exam.index++; saveState(); render(); };
+    if (nxt) nxt.onclick = () => { accumulateTime(); storeExamInput(); if (state.exam.index < state.exam.questions.length - 1) state.exam.index++; state.exam.lastTick = Date.now(); saveState(); render(); };
     const flag = $("#exam-flag");
     if (flag) flag.onclick = () => { storeExamInput(); const i = state.exam.index; state.exam.flags[i] = !state.exam.flags[i]; saveState(); render(); };
     const sub = $("#exam-submit");
-    if (sub) sub.onclick = () => submitExam(false);
+    if (sub) sub.onclick = () => { if (state.exam && state.exam.testId) submitPracticeModule(false); else submitExam(false); };
     const saveExit = $("#exam-save-exit");
     if (saveExit) saveExit.onclick = () => { saveAndExit(); setHash("#/exams"); render(); };
     const qmenuBtn = $("#exam-qmenu");
     if (qmenuBtn) qmenuBtn.onclick = () => { qmenuOpen = !qmenuOpen; render(); };
     const showCalc = $("#show-calc");
     if (showCalc) showCalc.onclick = () => setCalc(true);
+
+    document.querySelectorAll("[data-start-test]").forEach((btn) => {
+      btn.onclick = () => openStartModal(Number(btn.getAttribute("data-start-test")));
+    });
+    document.querySelectorAll("[data-resume-test]").forEach((btn) => {
+      btn.onclick = () => resumePracticeTest(Number(btn.getAttribute("data-resume-test")));
+    });
+    document.querySelectorAll("[data-pt-menu]").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const id = Number(btn.getAttribute("data-pt-menu"));
+        const st = testStatus(id);
+        const existing = document.querySelector(".menu-pop");
+        if (existing) existing.remove();
+        const menu = document.createElement("div");
+        menu.className = "menu-pop";
+        menu.style.right = "16px";
+        menu.style.bottom = "52px";
+        if (st === "in-progress") {
+          menu.innerHTML = '<button type="button" data-act="discard">Discard</button>';
+        } else {
+          menu.innerHTML = '<button type="button" data-act="retake">Retake</button><button type="button" data-act="delete">Delete result</button>';
+        }
+        btn.parentElement.style.position = "relative";
+        btn.parentElement.appendChild(menu);
+        menu.querySelectorAll("button").forEach((b) => {
+          b.onclick = (ev) => {
+            ev.stopPropagation();
+            const act = b.getAttribute("data-act");
+            menu.remove();
+            if (act === "discard") discardPracticeTest(id);
+            if (act === "retake") confirmRetake(id);
+            if (act === "delete") confirmDeleteResult(id);
+          };
+        });
+        setTimeout(() => {
+          const close = () => { menu.remove(); document.removeEventListener("click", close); };
+          document.addEventListener("click", close);
+        }, 0);
+      };
+    });
+    const toggleAll = $("#toggle-see-all");
+    if (toggleAll) toggleAll.onclick = () => { view.showAll = !view.showAll; render(); };
+    document.querySelectorAll("[data-reco]").forEach((btn) => {
+      btn.onclick = () => {
+        const k = btn.getAttribute("data-reco");
+        if (k === "problems") view.recoProblems = !view.recoProblems;
+        if (k === "topics") view.recoTopics = !view.recoTopics;
+        render();
+      };
+    });
+    const similarAll = $("#similar-all-missed");
+    if (similarAll) similarAll.onclick = () => {
+      const rec = state.practiceTests[String(view.testId || 1)].result;
+      const items = allResultQuestions(rec).filter((it) => it.r && !it.r.ok);
+      const skills = [];
+      items.forEach((it) => { if (it.q.skillId && skills.indexOf(it.q.skillId) < 0) skills.push(it.q.skillId); });
+      launchSimilar({ skills: skills, perSkill: 3, back: { name: "results", testId: view.testId, hash: "#/exams/" + (view.testId || 1) + "/results" } });
+    };
+    const seeSol = $("#see-solution");
+    if (seeSol) seeSol.onclick = () => { view.showSolution = !view.showSolution; render(); };
+    const solveSim = $("#solve-similar");
+    if (solveSim) solveSim.onclick = () => {
+      let skillId = null, back = { name: "exams", hash: "#/exams" };
+      if (view.name === "review") {
+        const rec = state.practiceTests[String(view.testId)].result;
+        const item = allResultQuestions(rec).find((it) => it.n === view.qIndex);
+        skillId = item && item.q.skillId;
+        back = { name: "review", testId: view.testId, hash: "#/exams/" + view.testId + "/review/" + view.qIndex };
+      } else if (view.name === "drill" && view.question) {
+        skillId = view.question.skillId || null;
+        if (!skillId) {
+          go({ name: "drill", topic: view.question.topic, difficulty: view.question.difficulty, mode: "topic", question: null, count: view.count || 0 });
+          return;
+        }
+        back = { name: "bank", hash: "#/bank" };
+      } else if (view.name === "similar") {
+        const q = view.items[view.index];
+        skillId = q && q.skillId;
+        back = view.back || back;
+      }
+      if (skillId) launchSimilar({ skills: [skillId], perSkill: 6, back: back });
+    };
+    const retry = $("#retry-problem");
+    if (retry && view.name === "review") retry.onclick = () => {
+      const rec = state.practiceTests[String(view.testId)].result;
+      const item = allResultQuestions(rec).find((it) => it.n === view.qIndex);
+      if (item && item.q.skillId) launchSimilar({ skills: [item.q.skillId], perSkill: 4, back: { name: "review", testId: view.testId, hash: "#/exams/" + view.testId + "/review/" + view.qIndex } });
+    };
+    const reviewList = $("#review-list");
+    if (reviewList) reviewList.onclick = () => {
+      if (view.name === "review") go({ name: "results", testId: view.testId, showAll: true });
+      else if (view.name === "exam") { qmenuOpen = !qmenuOpen; render(); }
+      else if (view.name === "drill") go({ name: "bank" });
+    };
+    const reviewCalc = $("#review-calc");
+    if (reviewCalc) reviewCalc.onclick = () => setCalc($("#desmos-panel").hidden);
+    const reviewSheet = $("#review-sheet");
+    if (reviewSheet) reviewSheet.onclick = openFormulaSheet;
+    const continueM2 = $("#continue-m2");
+    if (continueM2) continueM2.onclick = () => startModule2(view.testId);
+    const breakSave = $("#break-save");
+    if (breakSave) breakSave.onclick = () => { go({ name: "exams" }); };
+    const leaveSim = $("#leave-similar");
+    if (leaveSim) leaveSim.onclick = (e) => {
+      e.preventDefault();
+      if (view.back && view.back.name) {
+        if (view.back.name === "review") go({ name: "review", testId: view.back.testId || view.testId, qIndex: view.qIndex || 1 });
+        else if (view.back.name === "results") go({ name: "results", testId: view.back.testId || view.testId });
+        else go({ name: view.back.name });
+      } else go({ name: "exams" });
+    };
+    if (view.name === "similar") {
+      document.querySelectorAll(".review-nav a").forEach((a) => {
+        a.onclick = (e) => {
+          e.preventDefault();
+          const prev = a.textContent.indexOf("Prev") >= 0;
+          if (prev && view.index > 0) { view.index--; view.answered = false; view.showSolution = false; view.picked = null; view.gridVal = ""; render(); }
+          else if (!prev && view.index < view.items.length - 1) { view.index++; view.answered = false; view.showSolution = false; view.picked = null; view.gridVal = ""; render(); }
+        };
+      });
+      document.querySelectorAll("[data-choice]").forEach((btn) => {
+        btn.onclick = () => {
+          if (view.answered) return;
+          gradeSimilar(btn.getAttribute("data-choice"));
+          render();
+        };
+      });
+      const checkS = $("#check-grid");
+      if (checkS) checkS.onclick = () => {
+        const v = ($("#grid") || {}).value || "";
+        if (!String(v).trim()) return;
+        gradeSimilar(v);
+        render();
+      };
+    }
   }
+
+  function gradeSimilar(user) {
+    const q = view.items[view.index];
+    if (!q) return;
+    let correct;
+    if (q.type === "mc") correct = user === q.answerKey;
+    else correct = M.sameAnswer(user, q.answer);
+    view.answered = true;
+    view.wasCorrect = correct;
+    view.picked = q.type === "mc" ? user : null;
+    view.gridVal = q.type === "grid" ? user : (view.gridVal || "");
+    state.similarStats = state.similarStats || { attempted: 0, correct: 0 };
+    state.similarStats.attempted++;
+    if (correct) {
+      state.similarStats.correct++;
+      view.correctCount = (view.correctCount || 0) + 1;
+    }
+    record(q.topic, q.difficulty, correct, false);
+    saveState();
+  }
+
 
   const desmosClose = $("#desmos-close");
   if (desmosClose) desmosClose.onclick = () => setCalc(false);
+  initFormulaSheet();
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeModal();
+    if (e.key === "Escape") { closeModal(); closeFormulaSheet(); }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "F" || e.key === "f")) {
       e.preventDefault();
       jumpModal();
@@ -1048,7 +1822,8 @@
       view = { name: "exam" };
       setHash("#/exam");
       render();
-      submitExam(true);
+      if (state.exam.testId) submitPracticeModule(true);
+      else submitExam(true);
     } else if (!state.exam.paused && !ES.isExpired(state.exam, Date.now())) {
       view = { name: "exam" };
       setHash("#/exam");
