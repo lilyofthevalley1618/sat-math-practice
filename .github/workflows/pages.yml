@@ -1,0 +1,15 @@
+name: Deploy to Pages
+on: { push: { branches: [main] }, workflow_dispatch: {} }
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: node test.js
+      - run: mkdir _site && cp index.html style.css app.js generators.js favicon.svg _site/ && sed -i "s/__V__/${GITHUB_SHA::12}/g" _site/index.html && echo -n "${GITHUB_SHA::12}" > _site/version.txt
+      - uses: actions/upload-pages-artifact@v3
+      - id: d
+        uses: actions/deploy-pages@v4
