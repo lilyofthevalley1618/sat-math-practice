@@ -1118,7 +1118,7 @@ body.exam-mode #shell.with-calc { padding-top: 16px; }
 /* Formula sheet */
 #formula-sheet[hidden] { display: none !important; }
 #formula-sheet {
-  position: fixed; z-index: 70; left: 48px; top: 88px; width: 380px; height: 520px;
+  position: fixed; z-index: 70; left: auto; right: 28px; top: 88px; width: 400px; height: 640px;
   min-width: 280px; min-height: 220px; max-width: 90vw; max-height: 85vh;
   background: #fff; border: 2px solid var(--ink); border-radius: 12px;
   box-shadow: 4px 4px 0 var(--ink); display: flex; flex-direction: column; overflow: hidden;
