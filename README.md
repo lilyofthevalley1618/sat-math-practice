@@ -1,9 +1,9 @@
-# SAT Math Practice
+# Maple Math
 
-A calm, no-account practice area for SAT Math, written as a personal study tool. Progress is stored only in this browser (localStorage).
+A personal SAT Math practice site with original questions. Progress is stored only in this browser (localStorage key `sat-math-practice-v1`).
 
-Batch 1 includes 16 high-yield topics across Algebra, Advanced Math, Problem-Solving & Data Analysis, and Geometry & Trigonometry. Each topic has a short original lesson and randomized problem generators, so “more like this” makes a new variant instead of repeating a fixed bank. Missed questions are queued for later. There is one timed practice exam (22 questions, 35 minutes) and a built-in Desmos graphing calculator on every question.
+Choose a score-range level, then drill numbered problem types (16 topics × easy/medium/hard). Missed questions are queued as new variants. A Desmos graphing calculator sits beside every problem. The timed practice exam (22 questions, 35 minutes) can be saved and exited; the timer pauses until you resume.
 
-All problems, lessons, and explanations are original. The topic list follows standard SAT Math domains; nothing is copied from a commercial prep site. Not affiliated with College Board.
+All problems, lessons, and explanations are original. Not affiliated with College Board or any commercial SAT prep company.
 
 Run tests with `node test.js`.

@@ -78,6 +78,64 @@ for (const t of SATMath.TOPICS) {
   if (!SATMath.LESSONS[t.id]) fail("missing lesson for " + t.id);
 }
 
+
+const ExamState = require("./exam-state.js");
+
+function examSaveResumeTests() {
+  const generated = SATMath.generateExam(42);
+  const t0 = 1_000_000;
+  const session = ExamState.createSession(generated, t0);
+  assert.strictEqual(session.questions.length, 22);
+  assert.strictEqual(session.paused, false);
+  assert.strictEqual(ExamState.remainingMs(session, t0), 35 * 60 * 1000);
+  assert.strictEqual(ExamState.formatTime(35 * 60 * 1000), "35:00");
+
+  session.answers[0] = "A";
+  session.flags[3] = true;
+  session.index = 4;
+  const after10s = ExamState.remainingMs(session, t0 + 10_000);
+  assert.strictEqual(after10s, 35 * 60 * 1000 - 10_000);
+
+  ExamState.pause(session, t0 + 10_000);
+  assert.strictEqual(session.paused, true);
+  assert.strictEqual(session.endsAt, null);
+  assert.strictEqual(session.answers[0], "A");
+  assert.strictEqual(session.flags[3], true);
+  assert.strictEqual(session.index, 4);
+  // Timer must not tick while exited.
+  const stillPaused = ExamState.remainingMs(session, t0 + 10_000 + 5 * 60 * 1000);
+  assert.strictEqual(stillPaused, after10s);
+
+  const snap = JSON.parse(JSON.stringify(ExamState.snapshot(session, t0 + 10_000 + 5 * 60 * 1000)));
+  assert.strictEqual(snap.paused, true);
+  assert.strictEqual(snap.remainingMs, after10s);
+  assert.strictEqual(snap.answers["0"] || snap.answers[0], "A");
+
+  const restored = ExamState.migrate(snap, t0 + 20 * 60 * 1000);
+  assert.strictEqual(ExamState.remainingMs(restored, t0 + 20 * 60 * 1000), after10s);
+  ExamState.resume(restored, t0 + 20 * 60 * 1000);
+  assert.strictEqual(restored.paused, false);
+  assert.strictEqual(restored.endsAt, t0 + 20 * 60 * 1000 + after10s);
+  assert.strictEqual(ExamState.remainingMs(restored, t0 + 20 * 60 * 1000 + 2_000), after10s - 2_000);
+
+  // Old running exam (endsAt only) still has time left.
+  const oldLive = ExamState.migrate({ questions: generated.questions, answers: { 1: "B" }, flags: {}, index: 2, endsAt: t0 + 12 * 60 * 1000 }, t0);
+  assert.strictEqual(oldLive.paused, false);
+  assert.strictEqual(ExamState.remainingMs(oldLive, t0), 12 * 60 * 1000);
+  assert.strictEqual(oldLive.answers[1], "B");
+
+  // Old running exam whose time already ran out.
+  const oldDead = ExamState.migrate({ questions: generated.questions, answers: {}, flags: {}, index: 0, endsAt: t0 - 1000 }, t0);
+  assert.strictEqual(ExamState.isExpired(oldDead, t0), true);
+  assert.strictEqual(ExamState.remainingMs(oldDead, t0), 0);
+}
+
+try {
+  examSaveResumeTests();
+} catch (e) {
+  fail("exam save/resume: " + (e && e.message ? e.message : e));
+}
+
 if (failed) {
   console.error("FAILED " + failed + " checks after " + generated + " questions");
   const shown = errors.slice(0, 25);
@@ -85,4 +143,4 @@ if (failed) {
   if (errors.length > 25) console.error(" ... and " + (errors.length - 25) + " more");
   process.exit(1);
 }
-console.log("OK: " + generated + " questions across " + SATMath.TOPICS.length + " topics, 8 exams, no NaN, answers valid.");
+console.log("OK: " + generated + " questions across " + SATMath.TOPICS.length + " topics, 8 exams, no NaN, answers valid. Exam save/resume/pause checks passed.");

@@ -4,19 +4,27 @@
   <meta charset="utf-8">
   <meta name="app-version" content="__V__">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>SAT Math Practice</title>
+  <title>Maple Math</title>
   <link rel="icon" href="favicon.svg?v=__V__" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,550;9..144,700&family=Source+Sans+3:wght@400;600;700&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css" crossorigin>
   <link rel="stylesheet" href="style.css?v=__V__">
 </head>
 <body>
-  <header>
-    <div class="header-inner">
-      <div>
-        <h1><a href="#" id="home">SAT Math Practice</a></h1>
-        <p class="sub">A calm place to practice SAT math</p>
-      </div>
-      <button type="button" id="calc-toggle" class="alt" aria-expanded="false" aria-controls="desmos-panel">Calculator</button>
+  <header id="site-header">
+    <div class="topbar">
+      <a href="#" id="home" class="brand">
+        <img src="favicon.svg?v=__V__" alt="" width="28" height="28">
+        <span>Maple Math</span>
+      </a>
+      <nav class="top-nav">
+        <a href="#levels">Levels</a>
+        <a href="#types">Problem types</a>
+        <button type="button" id="nav-exam" class="text-link">Practice exam</button>
+        <button type="button" id="calc-toggle" aria-expanded="false" aria-controls="desmos-panel">Calculator</button>
+      </nav>
     </div>
   </header>
   <div id="shell">
@@ -29,12 +37,13 @@
       <div id="desmos-calc" role="application" aria-label="Desmos graphing calculator"></div>
     </aside>
   </div>
-  <footer>
-    <p>Original practice questions written for personal study. Not affiliated with College Board or any commercial SAT prep company. Progress is saved only in this browser.</p>
+  <footer id="site-footer">
+    <p>Maple Math is a personal study tool with original practice questions. Not affiliated with College Board or any commercial SAT prep company. Progress is saved only in this browser.</p>
   </footer>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js" crossorigin></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/contrib/auto-render.min.js" crossorigin></script>
   <script src="https://www.desmos.com/api/v1.11/calculator.js?apiKey=dcb31709b452b1cf9dc26972add0fda6"></script>
+  <script src="exam-state.js?v=__V__"></script>
   <script src="generators.js?v=__V__"></script>
   <script src="app.js?v=__V__"></script>
 </body>
