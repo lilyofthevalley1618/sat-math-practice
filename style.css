@@ -1145,3 +1145,13 @@ body.exam-mode #shell.with-calc { padding-top: 16px; }
   .pred-range { font-size: 36px; }
   .results-score { font-size: 44px; }
 }
+
+/* Student-produced response entry */
+.grid-hint { font-size: 13px; color: var(--muted); font-weight: 500; margin: 6px 0 8px; max-width: 520px; line-height: 1.45; }
+.grid-hint strong { color: var(--ink); }
+.ans-preview { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 0 0 14px; font-size: 14px; }
+.ans-preview-label { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.ans-preview-val { font-weight: 800; font-size: 18px; display: inline-flex; align-items: center; gap: 2px; }
+.pv-frac { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.1; font-size: 15px; }
+.pv-frac > span:first-child { border-bottom: 1.5px solid var(--ink); padding: 0 4px 1px; }
+.pv-frac > span:last-child { padding: 1px 4px 0; }

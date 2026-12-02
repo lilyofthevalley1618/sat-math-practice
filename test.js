@@ -233,6 +233,63 @@ try {
   fail("practice tests: " + (e && e.message ? e.message : e));
 }
 
+
+function studentResponseSuite() {
+  const mods = [
+    ["PT1 M1", SATMath.generatePracticeModule(1, 1, "standard")],
+    ["PT1 M2 hard", SATMath.generatePracticeModule(1, 2, "hard")],
+    ["PT1 M2 standard", SATMath.generatePracticeModule(1, 2, "standard")],
+    ["PT2 M1", SATMath.generatePracticeModule(2, 1, "standard")],
+    ["PT2 M2 hard", SATMath.generatePracticeModule(2, 2, "hard")],
+    ["PT2 M2 standard", SATMath.generatePracticeModule(2, 2, "standard")]
+  ];
+  const pt1Stems = new Set();
+  ["PT1 M1", "PT1 M2 hard", "PT1 M2 standard"].forEach((n) => mods.find((m) => m[0] === n)[1].questions.forEach((q) => pt1Stems.add(q.stem + "|" + (q.choices || []).map((c) => c.text).sort().join(";"))));
+  mods.forEach(([name, mod]) => {
+    if (mod.questions.length !== 22) fail(name + " must have 22 questions");
+    const grid = mod.questions.filter((q) => q.type === "grid").length;
+    if (grid < 5 || grid > 6) {
+      if (!(name === "PT2 M2 hard" || name.startsWith("PT1")) || grid < 5 || grid > 7) fail(name + " has " + grid + " student-produced responses (want 5-6)");
+    }
+    generated += mod.questions.length;
+    mod.questions.forEach((q, i) => {
+      const bad = SATMath.looksBad(q);
+      if (bad) fail(name + " Q" + (i + 1) + ": " + bad);
+      if (!q.explanation || q.explanation.length < 20) fail(name + " Q" + (i + 1) + " missing explanation");
+      if (q.type === "grid") {
+        if (!SATMath.sameAnswer(q.answer, q.answer)) fail(name + " Q" + (i + 1) + " grid answer does not grade itself");
+        const v = SATMath.parseNum(q.answer);
+        if (v == null) fail(name + " Q" + (i + 1) + " grid answer not numeric: " + q.answer);
+        else {
+          // Equivalent decimal form must grade correct when the value is a terminating decimal.
+          const dec = String(Math.round(v * 1e6) / 1e6);
+          if (Math.abs(Number(dec) - v) < 1e-9 && !SATMath.sameAnswer(dec, q.answer)) fail(name + " Q" + (i + 1) + " decimal form rejected");
+          if (SATMath.sameAnswer(String(v + 1), q.answer)) fail(name + " Q" + (i + 1) + " accepts a wrong value");
+        }
+      } else {
+        if (!q.choices || q.choices.length !== 4) fail(name + " Q" + (i + 1) + " needs 4 choices");
+        const hit = (q.choices || []).filter((c) => c.key === q.answerKey).length;
+        if (hit !== 1) fail(name + " Q" + (i + 1) + " answer key problem");
+      }
+    });
+  });
+  const pt2 = mods.filter((m) => m[0].startsWith("PT2"));
+  pt2.forEach(([name, mod]) => mod.questions.forEach((q, i) => {
+    if (pt1Stems.has(q.stem + "|" + (q.choices || []).map((c) => c.text).sort().join(";"))) fail(name + " Q" + (i + 1) + " repeats a PT1 stem");
+  }));
+  // Equivalent-form grading
+  const eq = [["1/4", "0.25"], ["1/4", ".25"], ["1/2", "2/4"], ["-1/2", "-0.5"], ["3", "3.0"], ["28/3", "9.333"], ["28/3", "9.3333"], ["2/3", ".6667"], ["2/3", "0.666"]];
+  eq.forEach(([c, u]) => { if (!SATMath.sameAnswer(u, c)) fail("sameAnswer should accept " + u + " for " + c); });
+  const ne = [["1/4", "0.3"], ["28/3", "9.3"], ["28/3", "9.34"], ["5", ""], ["5", "abc"], ["1/4", "1/0"], ["2/3", "0.67"]];
+  ne.forEach(([c, u]) => { if (SATMath.sameAnswer(u, c)) fail("sameAnswer should reject " + u + " for " + c); });
+  // Each PT2 module has both formats and the four domains.
+  pt2.forEach(([name, mod]) => {
+    const doms = new Set(mod.questions.map((q) => q.domain));
+    ["Algebra", "Advanced Math", "Problem-Solving & Data Analysis", "Geometry & Trigonometry"].forEach((d) => { if (!doms.has(d)) fail(name + " missing domain " + d); });
+  });
+}
+try { studentResponseSuite(); } catch (e) { fail("student responses: " + (e && e.message ? e.message : e)); }
+
 if (failed) {
   console.error("FAILED " + failed + " checks after " + generated + " questions");
   const shown = errors.slice(0, 25);

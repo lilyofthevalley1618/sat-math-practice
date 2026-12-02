@@ -45,6 +45,7 @@
     localStorage.setItem(STORAGE, JSON.stringify(state));
   }
   let state = loadState();
+  try { localStorage.setItem(STORAGE, JSON.stringify(state)); } catch (e) { /* ignore */ }
   let view = { name: "home" };
   let desmos = null;
   let timerId = null;
@@ -61,8 +62,9 @@
   }
   function record(topic, difficulty, correct, fromQueue) {
     const t = state.topics[topic] || (state.topics[topic] = { attempted: 0, correct: 0, byDiff: {} });
-    t.attempted++;
-    if (correct) t.correct++;
+    t.attempted = (t.attempted || 0) + 1;
+    if (correct) t.correct = (t.correct || 0) + 1;
+    if (!t.byDiff) t.byDiff = {};
     const d = t.byDiff[difficulty] || (t.byDiff[difficulty] = { attempted: 0, correct: 0 });
     d.attempted++;
     if (correct) d.correct++;
@@ -293,6 +295,12 @@
   }
 
   function render() {
+    try { renderInner(); } catch (e) {
+      if (window.console) console.error(e);
+      if (view.name !== "exams") { view = { name: "exams" }; try { setHash("#/exams"); renderInner(); } catch (e2) { /* ignore */ } }
+    }
+  }
+  function renderInner() {
     const app = $("#app");
     const examing = view.name === "exam";
     setExamMode(examing);
@@ -520,35 +528,53 @@
     for (let i = 1; i <= 4; i++) o[String(i)] = { timeMult: 1, session: null, result: null };
     return o;
   }
+  function validQuestion(q) {
+    return !!(q && typeof q === "object" && q.stem && q.difficulty && (q.type === "mc" || q.type === "grid"));
+  }
+  function validResult(r) {
+    if (!r || r.migrated) return false;
+    const ok = (m) => m && Array.isArray(m.questions) && m.questions.length > 0 && m.questions.every(validQuestion) && Array.isArray(m.results) && m.results.length === m.questions.length;
+    if (!ok(r.module1) || !ok(r.module2)) return false;
+    if (typeof r.estimate !== "number" || !isFinite(r.estimate)) return false;
+    // A result with no answered question anywhere is an empty attempt, not a real score.
+    const answered = [r.module1, r.module2].some((m) => m.results.some((x) => x && x.user != null && String(x.user).trim() !== ""));
+    return answered;
+  }
   function migrateState(s) {
-    if (!s.practiceTests) s.practiceTests = emptyPracticeTests();
+    if (!s.practiceTests || typeof s.practiceTests !== "object") s.practiceTests = emptyPracticeTests();
     for (let i = 1; i <= 4; i++) {
       const k = String(i);
-      if (!s.practiceTests[k]) s.practiceTests[k] = { timeMult: 1, session: null, result: null };
-    }
-    if (!s.similarStats) s.similarStats = { attempted: 0, correct: 0 };
-    if (s.exam && !s.exam.testId) {
-      s.exam.testId = 1;
-      s.exam.module = s.exam.module || 1;
-      s.exam.timeMult = s.exam.timeMult || 1;
-      if (!s.practiceTests["1"].session) {
-        s.practiceTests["1"].session = { testId: 1, timeMult: s.exam.timeMult, module: s.exam.module || 1, module2Kind: null, module1Done: null };
+      if (!s.practiceTests[k] || typeof s.practiceTests[k] !== "object") s.practiceTests[k] = { timeMult: 1, session: null, result: null };
+      const pt = s.practiceTests[k];
+      // Only a real, fully completed two-module attempt may show a score.
+      if (pt.result && !validResult(pt.result)) pt.result = null;
+      if (pt.session && (!pt.session.module1Done || !Array.isArray(pt.session.module1Done.questions))) {
+        if (!s.exam || Number(s.exam.testId) !== i) pt.session = null;
       }
     }
-    if (s.exams && s.exams.length && !s.practiceTests["1"].result && !s._migratedLegacyExams) {
-      const last = s.exams[s.exams.length - 1];
-      s.practiceTests["1"].result = {
-        testId: 1,
-        date: last.date,
-        timeMult: 1,
-        auto: !!last.auto,
-        migrated: true,
-        estimate: ES.estimateFromSingle(last.correct, last.total),
-        module1: { correct: last.correct, total: last.total || 22, kind: "standard", timeUsedMs: null, questions: null, results: null },
-        module2: null
-      };
-      s._migratedLegacyExams = true;
+    if (!s.similarStats) s.similarStats = { attempted: 0, correct: 0 };
+    if (!Array.isArray(s.exams)) s.exams = [];
+    delete s._migratedLegacyExams;
+    if (s.exam) {
+      const ex = s.exam;
+      const okQs = ex.questions && ex.questions.length > 0 && ex.questions.every(validQuestion);
+      const hasAnswers = ex.answers && Object.keys(ex.answers).some((k) => ex.answers[k] != null && String(ex.answers[k]).trim() !== "");
+      if (!okQs) {
+        s.exam = null;
+      } else if (!ex.testId) {
+        if (!hasAnswers) {
+          s.exam = null; // an untouched old exam is not progress worth resuming as Practice Test 1
+        } else {
+          ex.testId = 1; ex.module = ex.module || 1; ex.timeMult = ex.timeMult || 1;
+        }
+      }
+      if (s.exam) {
+        const id = Number(s.exam.testId);
+        const pt = s.practiceTests[String(id)];
+        if (pt && !pt.session) pt.session = { testId: id, timeMult: s.exam.timeMult || 1, module: s.exam.module || 1, module2Kind: s.exam.module2Kind || null, module1Done: null };
+      }
     }
+    // Old 22-question exam scores stay in s.exams (progress kept) but never appear as a Practice Test score.
     return s;
   }
 
@@ -807,9 +833,16 @@
       module1: m1,
       module2: m2
     };
-    pt.result = rec;
+    const anyAnswer = [m1, m2].some((m) => (m.results || []).some((r) => r.user != null && String(r.user).trim() !== ""));
     pt.session = null;
     state.exam = null;
+    if (!anyAnswer) {
+      // An attempt with nothing answered is not a score; return to the exams page without saving one.
+      saveState();
+      go({ name: "exams" });
+      return;
+    }
+    pt.result = rec;
     saveState();
     view = { name: "results", testId: testId };
     setHash("#/exams/" + testId + "/results");
@@ -961,6 +994,26 @@
   function iconCalcBtn() { return '<button type="button" class="icon-btn calc" id="review-calc" aria-label="Calculator"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1.5" width="12" height="13" rx="2" fill="none" stroke="#1a1a1a" stroke-width="1.4"/><rect x="4" y="3.2" width="8" height="2.2" rx="0.5" fill="#1a1a1a"/><circle cx="5.2" cy="8" r="0.8" fill="#1a1a1a"/><circle cx="8" cy="8" r="0.8" fill="#1a1a1a"/><circle cx="10.8" cy="8" r="0.8" fill="#1a1a1a"/><circle cx="5.2" cy="10.4" r="0.8" fill="#1a1a1a"/><circle cx="8" cy="10.4" r="0.8" fill="#1a1a1a"/><circle cx="10.8" cy="10.4" r="0.8" fill="#1a1a1a"/><circle cx="5.2" cy="12.6" r="0.8" fill="#1a1a1a"/><rect x="7.2" y="11.8" width="4.2" height="1.6" rx="0.6" fill="#1a1a1a"/></svg></button>'; }
   function iconSheetBtn() { return '<button type="button" class="icon-btn sheet" id="review-sheet" aria-label="Formula sheet"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="10" height="12" rx="1.2" fill="none" stroke="#1a1a1a" stroke-width="1.4"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3.5" stroke="#1a1a1a" stroke-width="1.2" stroke-linecap="round"/></svg></button>'; }
 
+  function answerPreviewHTML(v) {
+    const s = String(v || "").trim();
+    if (!s) return '<span class="ans-preview-label">Answer preview:</span> <span class="muted">—</span>';
+    const m = s.match(/^(-?)(\d+)\/(\d+)$/);
+    const body = m ? (m[1] ? "−" : "") + '<span class="pv-frac"><span>' + m[2] + "</span><span>" + m[3] + "</span></span>" : esc(s.replace(/^-/, "−"));
+    return '<span class="ans-preview-label">Answer preview:</span> <span class="ans-preview-val">' + body + "</span>";
+  }
+  function wireGridInput(input) {
+    if (!input || input.dataset.wired) return;
+    input.dataset.wired = "1";
+    input.addEventListener("input", () => {
+      let v = input.value.replace(/[^0-9./-]/g, "").replace(/(?!^)-/g, "");
+      const max = v.charAt(0) === "-" ? 6 : 5;
+      if (v.length > max) v = v.slice(0, max);
+      if (v !== input.value) input.value = v;
+      const pv = $("#ans-preview");
+      if (pv) pv.innerHTML = answerPreviewHTML(v);
+    });
+  }
+
   function reviewQuestionHTML(item, opts) {
     opts = opts || {};
     const q = item.q, r = item.r || {}, n = item.n;
@@ -995,7 +1048,8 @@
       if (answered && !opts.live) {
         html += '<div class="grid-box ' + (ok ? "ok" : "no") + '">' + val + '<span class="mark ' + (ok ? "ok" : "no") + '">' + (ok ? "✓" : "✕") + "</span></div>";
       } else {
-        html += '<div class="grid-box"><input type="text" id="grid" inputmode="decimal" autocomplete="off" value="' + esc(r.user || "") + '"' + (answered && !opts.allowRetry ? " disabled" : "") + "></div>";
+        html += '<div class="grid-box"><input type="text" id="grid" inputmode="decimal" autocomplete="off" maxlength="6" aria-label="Your answer" value="' + esc(r.user || "") + '"' + (answered && !opts.allowRetry ? " disabled" : "") + "></div>";
+        if (!answered) html += '<p class="grid-hint">Type a whole number, decimal or fraction (like 3/4). Equivalent forms are accepted.</p><div class="ans-preview" id="ans-preview">' + answerPreviewHTML(r.user || "") + "</div>";
         if (!answered) html += ' <button type="button" class="btn" id="check-grid">Check</button>';
       }
     }
@@ -1317,8 +1371,9 @@
       });
       html += "</div>";
     } else {
-      html += "<p class=\"small muted\">Enter your answer (an integer, a decimal, or a fraction like 3/4).</p>";
-      html += '<div class="grid-in"><input type="text" id="grid" inputmode="decimal" autocomplete="off" value="' + esc(current || "") + '"></div>';
+      html += '<p class="grid-hint"><strong>Student-produced response.</strong> Type a whole number, decimal or fraction (like 3/4). Equivalent forms are accepted. Up to 5 characters, or 6 if negative.</p>';
+      html += '<div class="grid-in"><input type="text" id="grid" inputmode="decimal" autocomplete="off" maxlength="6" aria-label="Your answer" value="' + esc(current || "") + '"></div>';
+      html += '<div class="ans-preview" id="ans-preview">' + answerPreviewHTML(current || "") + "</div>";
     }
     html += '<div class="q-actions">';
     html += '<button type="button" class="btn" id="exam-prev"' + (i === 0 ? " disabled" : "") + ">Back</button>";
@@ -1584,6 +1639,7 @@
       render();
     };
     const grid = $("#grid");
+    wireGridInput(grid);
     if (grid && view.name === "drill" && !view.answered) {
       grid.addEventListener("keydown", (e) => {
         if (e.key === "Enter") { e.preventDefault(); const v = grid.value; if (String(v).trim()) { gradeCurrent(v); render(); } }

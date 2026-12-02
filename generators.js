@@ -103,6 +103,11 @@
     if (u === c) return true;
     const nu = parseNum(u), nc = parseNum(c);
     if (nu != null && nc != null && Math.abs(nu - nc) < 1e-9) return true;
+    // Non-terminating answers (like 28/3): accept a decimal of 3+ places that is a rounding or truncation.
+    if (nu != null && nc != null && /^-?\d*\.\d{3,}$/.test(u.replace(/\s+/g, ""))) {
+      const places = u.replace(/\s+/g, "").split(".")[1].length;
+      if (Math.abs(nu - nc) < 1 / Math.pow(10, places) && String(c).indexOf("/") >= 0) return true;
+    }
     return false;
   }
   function choiceFromValue(v) {
@@ -1877,6 +1882,15 @@
     "linear-solve-for-c": { name: "Solving for x given y", topic: "slope-lines", domain: "Algebra", defaultDiff: "medium" },
     "perpendicular-standard-form": { name: "Perpendicular lines", topic: "slope-lines", domain: "Algebra", defaultDiff: "medium" },
     "slope-raw-scaled": { name: "Slope", topic: "slope-lines", domain: "Algebra", defaultDiff: "medium", flagWeak: true },
+    "abs-equation": { name: "Absolute value equations", topic: "linear-equations", domain: "Algebra", defaultDiff: "medium" },
+    "rational-equation": { name: "Rational equations", topic: "quadratics", domain: "Advanced Math", defaultDiff: "medium" },
+    "line-parabola-diff": { name: "Systems of a line and a parabola", topic: "quadratics", domain: "Advanced Math", defaultDiff: "hard" },
+    "cylinder-height": { name: "Volume of a cylinder", topic: "circles", domain: "Geometry & Trigonometry", defaultDiff: "medium" },
+    "arc-length-pi": { name: "Arc length", topic: "circles", domain: "Geometry & Trigonometry", defaultDiff: "medium" },
+    "conditional-probability": { name: "Conditional probability", topic: "probability", domain: "Problem-Solving & Data Analysis", defaultDiff: "medium" },
+    "regression-predict": { name: "Line of best fit", topic: "statistics", domain: "Problem-Solving & Data Analysis", defaultDiff: "medium" },
+    "half-life": { name: "Exponential decay", topic: "exp-vs-linear", domain: "Advanced Math", defaultDiff: "hard" },
+    "trig-complement": { name: "Complementary angles in trigonometry", topic: "right-trig", domain: "Geometry & Trigonometry", defaultDiff: "hard" },
     "triangle-in-triangle": { name: "Triangle in a triangle", topic: "similar-triangles", domain: "Geometry & Trigonometry", defaultDiff: "medium", flagWeak: true },
     "custom-regressions": { name: "Custom regressions", topic: "functions", domain: "Advanced Math", defaultDiff: "hard", flagWeak: true },
     "two-ways-factor": { name: "Two ways to factor", topic: "quadratics", domain: "Advanced Math", defaultDiff: "hard" },
@@ -2853,6 +2867,152 @@
     return attachSkill(finish(stem, steps, makeGrid(ans)), "extracting-key-info", "hard");
   }
 
+  /* ---------- Practice Test 2 additions: new skill types (all original) ---------- */
+  function numericOut(rng, opts, ans, wrongs) {
+    if (opts && opts.format === "mc") return makeMC(ans, wrongs, rng);
+    return makeGrid(ans);
+  }
+
+  function skillAbsEquation(rng, opts) {
+    opts = opts || {};
+    const a = opts.a != null ? opts.a : irand(rng, 2, 5);
+    const b = opts.b != null ? opts.b : irand(rng, 5, 14);
+    const c = opts.c != null ? opts.c : irand(rng, 2, 9);
+    const x1 = (b + c) / a, x2 = (b - c) / a;
+    const ans = x1 + x2;
+    const stem = "What is the sum of all solutions to the equation \\(|" + a + "x - " + b + "| = " + c + "\\)?";
+    const steps = [
+      "Split into two cases: \\(" + a + "x - " + b + " = " + c + "\\) or \\(" + a + "x - " + b + " = -" + c + "\\).",
+      "These give \\(x = " + numTex(x1) + "\\) and \\(x = " + numTex(x2) + "\\).",
+      "Their sum is \\(" + numTex(ans) + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, numericOut(rng, opts, ans, [x1, x2, b / a, ans + 1, -ans])), "abs-equation", "medium");
+  }
+
+  function skillRationalEquation(rng, opts) {
+    opts = opts || {};
+    const a = opts.a != null ? opts.a : irand(rng, 2, 6);
+    const b = opts.b != null ? opts.b : irand(rng, 2, 7);
+    const c = opts.c != null ? opts.c : irand(rng, 9, 16);
+    const ans = c - b;
+    const num = poly([[1, "x^{2}"], [b - a, "x"], [-a * b, ""]]);
+    const stem = "For \\(x \\ne " + a + "\\), the equation \\(\\dfrac{" + num + "}{x - " + a + "} = " + c + "\\) is true for exactly one value of \\(x\\). What is that value?";
+    const steps = [
+      "Factor the numerator: \\(" + num + " = (x - " + a + ")(x + " + b + ")\\).",
+      "Since \\(x \\ne " + a + "\\), cancel \\(x - " + a + "\\) to get \\(x + " + b + " = " + c + "\\).",
+      "So \\(x = " + ans + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, numericOut(rng, opts, ans, [c + b, ans + a, c, ans - 1])), "rational-equation", "medium");
+  }
+
+  function skillLineParabolaDiff(rng, opts) {
+    opts = opts || {};
+    const r1 = opts.r1 != null ? opts.r1 : irand(rng, -4, -1);
+    const r2 = opts.r2 != null ? opts.r2 : irand(rng, 2, 6);
+    const A = opts.A != null ? opts.A : irand(rng, -6, 6);
+    const B = r1 + r2;
+    const C = A - r1 * r2;
+    const ans = Math.abs(r2 - r1);
+    const stem = "The graphs of \\(y = x^{2} " + (A < 0 ? "- " + (-A) : "+ " + A) + "\\) and \\(y = " + poly([[B, "x"], [C, ""]]) + "\\) intersect at two points in the \\(xy\\)-plane. What is the positive difference of the \\(x\\)-coordinates of the two points?";
+    const steps = [
+      "Set the expressions equal: \\(x^{2} " + (A < 0 ? "- " + (-A) : "+ " + A) + " = " + poly([[B, "x"], [C, ""]]) + "\\).",
+      "Rearranging gives \\(x^{2} - " + (B < 0 ? "(" + B + ")" : B) + "x + " + (A - C) + " = 0\\), which factors as \\((x - " + (r1 < 0 ? "(" + r1 + ")" : r1) + ")(x - " + r2 + ") = 0\\).",
+      "The \\(x\\)-coordinates are \\(" + r1 + "\\) and \\(" + r2 + "\\), so the positive difference is \\(" + ans + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, numericOut(rng, opts, ans, [r1 + r2, r2, Math.abs(r1), ans + 2, ans - 1])), "line-parabola-diff", "hard");
+  }
+
+  function skillCylinderHeight(rng, opts) {
+    opts = opts || {};
+    const r = opts.r != null ? opts.r : irand(rng, 2, 6);
+    const h = opts.h != null ? opts.h : irand(rng, 3, 12);
+    const V = r * r * h;
+    const stem = "A cylindrical rain barrel has a base radius of \\(" + r + "\\) feet and a volume of \\(" + V + "\\pi\\) cubic feet. What is the height of the barrel, in feet?";
+    const steps = [
+      "The volume of a cylinder is \\(V = \\pi r^{2} h\\).",
+      "So \\(" + V + "\\pi = \\pi(" + r + ")^{2} h = " + (r * r) + "\\pi h\\), and \\(h = " + V + " \\div " + (r * r) + " = " + h + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, numericOut(rng, opts, h, [V / r, V, h + r, r * h])), "cylinder-height", "medium");
+  }
+
+  function skillArcLengthPi(rng, opts) {
+    opts = opts || {};
+    const r = opts.r != null ? opts.r : pick(rng, [6, 9, 12, 15]);
+    const deg = opts.deg != null ? opts.deg : pick(rng, [60, 90, 120, 150, 210]);
+    const k = deg * r / 180;
+    const stem = "A circle has radius \\(" + r + "\\) centimeters. The length of the arc intercepted by a central angle of \\(" + deg + "^\\circ\\) is \\(k\\pi\\) centimeters. What is the value of \\(k\\)?";
+    const steps = [
+      "The arc is \\(\\dfrac{" + deg + "}{360}\\) of the circumference \\(2\\pi(" + r + ")\\).",
+      "So the arc length is \\(\\dfrac{" + deg + "}{360} \\cdot " + (2 * r) + "\\pi = " + numTex(k) + "\\pi\\), and \\(k = " + numTex(k) + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, numericOut(rng, opts, k, [2 * r, r, k * 2, deg / 36])), "arc-length-pi", "medium");
+  }
+
+  function skillConditionalProb(rng, opts) {
+    opts = opts || {};
+    const a = opts.a != null ? opts.a : irand(rng, 9, 22);
+    const b = opts.b != null ? opts.b : irand(rng, 6, 18);
+    const c = opts.c != null ? opts.c : irand(rng, 8, 20);
+    const d = opts.d != null ? opts.d : irand(rng, 10, 24);
+    const ans = fracStr(a, a + c);
+    const stem = "A school asked students whether they ride the bus. The results are shown below. A student who rides the bus is selected at random from the students surveyed. What is the probability that the student is in grade 11?<div class=\"q-table-wrap\"><table class=\"q-table\"><thead><tr><th></th><th>Rides bus</th><th>Does not</th></tr></thead><tbody><tr><th>Grade 11</th><td>" + a + "</td><td>" + b + "</td></tr><tr><th>Grade 12</th><td>" + c + "</td><td>" + d + "</td></tr></tbody></table></div>";
+    const steps = [
+      "Only the “Rides bus” column matters: \\(" + a + " + " + c + " = " + (a + c) + "\\) students.",
+      "Of these, \\(" + a + "\\) are in grade 11, so the probability is \\(\\dfrac{" + a + "}{" + (a + c) + "}\\)" + (fracStr(a, a + c) !== a + "/" + (a + c) ? ", which simplifies to \\(" + fracTex(a, a + c) + "\\)." : ".")
+    ];
+    const wrongs = [fracStr(a, a + b + c + d), fracStr(a, a + b), fracStr(a + c, a + b + c + d), fracStr(c, a + c)];
+    const f = opts.format === "mc" ? makeMC({ tex: fracTex(a, a + c), value: ans }, wrongs.map(function (w) { const p = parseFracParts(w); return { tex: fracTex(p.n, p.d), value: w }; }), rng) : makeGrid(ans, wrap(fracTex(a, a + c)));
+    return attachSkill(finish(stem, steps, f), "conditional-probability", "medium");
+  }
+
+  function skillRegressionPredict(rng, opts) {
+    opts = opts || {};
+    const m = opts.m != null ? opts.m : pick(rng, [1.5, 2, 2.5, 3.5]);
+    const b = opts.b != null ? opts.b : irand(rng, 12, 40);
+    const x = opts.x != null ? opts.x : irand(rng, 3, 10) * 2;
+    const y = m * x + b;
+    const stem = "A scientist models the height \\(y\\), in centimeters, of a seedling \\(x\\) days after planting with the line of best fit \\(y = " + m + "x + " + b + "\\), valid for \\(0 \\le x \\le 30\\). According to the model, what is the height of the seedling, in centimeters, \\(" + x + "\\) days after planting?";
+    const steps = [
+      "Substitute \\(x = " + x + "\\): \\(y = " + m + "(" + x + ") + " + b + "\\).",
+      "So \\(y = " + numTex(m * x) + " + " + b + " = " + numTex(y) + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, numericOut(rng, opts, y, [m * x, y + m, x + b, m + b])), "regression-predict", "medium");
+  }
+
+  function skillHalfLife(rng, opts) {
+    opts = opts || {};
+    const M0 = opts.M0 != null ? opts.M0 : pick(rng, [320, 480, 640, 960]);
+    const h = opts.h != null ? opts.h : pick(rng, [3, 4, 6]);
+    const n = opts.n != null ? opts.n : irand(rng, 2, 4);
+    const t = h * n;
+    const ans = M0 / Math.pow(2, n);
+    const stem = "The mass \\(m\\), in milligrams, of a sample of a certain isotope is modeled by \\(m(t) = " + M0 + "\\left(\\dfrac{1}{2}\\right)^{t/" + h + "}\\), where \\(t\\) is the number of days since the sample was prepared. According to the model, what is the mass of the sample, in milligrams, \\(" + t + "\\) days after it was prepared?";
+    const steps = [
+      "Substitute \\(t = " + t + "\\): the exponent is \\(" + t + "/" + h + " = " + n + "\\).",
+      "So \\(m = " + M0 + "\\left(\\tfrac{1}{2}\\right)^{" + n + "} = " + M0 + " \\div " + Math.pow(2, n) + " = " + numTex(ans) + "\\)."
+    ];
+    return attachSkill(finish(stem, steps, numericOut(rng, opts, ans, [M0 / n, M0 / 2, M0 / (2 * n), M0 - t])), "half-life", "hard");
+  }
+
+  function skillTrigComplement(rng, opts) {
+    opts = opts || {};
+    const trip = opts.triple || pick(rng, [[20, 21, 29], [9, 40, 41], [12, 35, 37], [11, 60, 61]]);
+    const p = opts.p != null ? opts.p : trip[0], q = opts.q != null ? opts.q : trip[2];
+    const stem = "In right triangle \\(ABC\\), the measure of angle \\(C\\) is \\(90^\\circ\\), and \\(\\sin A = \\dfrac{" + p + "}{" + q + "}\\). What is the value of \\(\\cos B\\)?";
+    const steps = [
+      "Angles \\(A\\) and \\(B\\) are complementary, so \\(\\cos B = \\sin(90^\\circ - B) = \\sin A\\).",
+      "Therefore \\(\\cos B = \\dfrac{" + p + "}{" + q + "}\\)."
+    ];
+    const ans = fracStr(p, q);
+    const rest = Math.round(Math.sqrt(q * q - p * p));
+    const f = opts.format === "grid" ? makeGrid(ans, wrap(fracTex(p, q))) : makeMC({ tex: fracTex(p, q), value: ans }, [
+      { tex: fracTex(rest, q), value: fracStr(rest, q) },
+      { tex: fracTex(p, rest), value: fracStr(p, rest) },
+      { tex: fracTex(q, p), value: fracStr(q, p) }
+    ], rng);
+    return attachSkill(finish(stem, steps, f), "trig-complement", "hard");
+  }
+
   const SKILL_FNS = {
     "ratio-equivalent": skillRatioEquivalent,
     "inequality-remaining": skillInequalityRemaining,
@@ -2897,8 +3057,33 @@
     "custom-regressions": skillCustomRegressions,
     "two-ways-factor": skillTwoWaysFactor,
     "infinite-systems-ratio": skillInfiniteSystemsRatio,
-    "extracting-key-info": skillExtractingKeyInfo
+    "extracting-key-info": skillExtractingKeyInfo,
+    "abs-equation": skillAbsEquation,
+    "rational-equation": skillRationalEquation,
+    "line-parabola-diff": skillLineParabolaDiff,
+    "cylinder-height": skillCylinderHeight,
+    "arc-length-pi": skillArcLengthPi,
+    "conditional-probability": skillConditionalProb,
+    "regression-predict": skillRegressionPredict,
+    "half-life": skillHalfLife,
+    "trig-complement": skillTrigComplement
   };
+
+  function forceFormat(q, format, seed) {
+    if (format === "mc" && q.type === "grid") {
+      if (parseNum(q.answer) == null) throw new Error("not numeric");
+      const rng = makeRng(((seed >>> 0) * 31 + 7) || 7);
+      const mc = makeMC({ text: q.answerDisplay, value: q.answer }, numericFracDistractors(q.answer, rng), rng);
+      return Object.assign(q, mc);
+    }
+    if (format === "grid" && q.type === "mc") {
+      const v = parseNum(q.answerValue);
+      if (v == null) throw new Error("not numeric");
+      if (/following|which of|choice/i.test(q.stem)) throw new Error("stem needs choices");
+      return Object.assign(q, makeGrid(numStr(v), q.answerDisplay));
+    }
+    return q;
+  }
 
   function generateSkill(skillId, seed, opts) {
     opts = opts || {};
@@ -2909,7 +3094,8 @@
     for (let i = 0; i < 20; i++) {
       try {
         const rng = makeRng(((seed >>> 0) + i * 9973) || 1);
-        const q = fn(rng, opts);
+        let q = fn(rng, opts);
+        if (opts.format) q = forceFormat(q, opts.format, seed + i);
         const err = looksBad(q);
         if (err) { last = err; continue; }
         q.seed = seed;
@@ -2941,9 +3127,9 @@
     { skill: "vertex-form-min", params: { r: 2, span: 8, c: 20 } },
     { skill: "percent-up-down", params: { n: 250, P: 120, Q: 20, noun: "subscribers to a shop newsletter" } },
     { skill: "mean-data", params: { vals: [4, 7, 7, 10, 12, 16] } },
-    { skill: "two-way-probability", params: { a: 18, b: 11, c: 9, d: 14 } },
+    { skill: "two-way-probability", params: { a: 18, b: 11, c: 9, d: 14, format: "mc" } },
     { skill: "circle-circumference", params: { r: 7 } },
-    { skill: "similar-side", params: { s1: 5, k: 3, known: 8 } },
+    { skill: "similar-side", params: { s1: 5, k: 3, known: 8, format: "mc" } },
     { skill: "exponent-simplify", params: { a: 3, m: 4, n: 2 } },
     { skill: "linear-solve-one", params: { a: 5, x: 9, b: 7 } }
   ];
@@ -2973,6 +3159,83 @@
     { skill: "extracting-key-info", params: { Va: 90, Ha: 5, k: 4, j: 3, Hb: 6 } }
   ];
 
+
+  /* Official Practice Test 2 — original questions, fixed numbers; 5–6 student-produced responses per module. */
+  const PT2_M1_BLUEPRINT = [
+    { skill: "ratio-equivalent", params: { a: 5, b: 8, k: 7, leftName: "oat cups", rightName: "barley cups" } },
+    { skill: "inequality-remaining", params: { M: 14, extra: 11, name: "Mira", goal: "completed squares to finish a quilt top", unit: "additional squares" } },
+    { skill: "exp-y-intercept", params: { a: 7, b: 3, fn: "h" } },
+    { skill: "linear-plus-extra", params: { k: 4, c: 9, item: "bracelet", stuff: "thread", unit: "meters", extraWhy: "to test the clasp" } },
+    { skill: "linear-graph-solve", params: { yint: 9, xint: 3, v: 6 } },
+    { skill: "intercept-meaning", params: { m: 5, b: 22, name: "Priya", item: "postage stamps", time: "months" } },
+    { skill: "right-trig-tan", params: { triple: [7, 24, 25] } },
+    { skill: "quadratic-profit-vertex", params: { a: 2, h: 9, k: 162, item: "a lemonade cart" } },
+    { skill: "exotic-equivalent", params: {} },
+    { skill: "systems-find-kx", params: { x: 5, y: 3, format: "grid" } },
+    { skill: "parallel-at-least-one", params: { m: 4, c: 7 } },
+    { skill: "rectangle-area", params: { L: 15, W: 6 } },
+    { skill: "perpendicular-slope", params: { rise: 3, run: 2, p: 5, q: 2 } },
+    { skill: "vertex-form-min", params: { r: 3, span: 6, c: 17 } },
+    { skill: "percent-up-down", params: { n: 400, P: 35, Q: 20, noun: "members of a cycling club" } },
+    { skill: "mean-data", params: { vals: [5, 8, 11, 11, 14, 19] } },
+    { skill: "conditional-probability", params: { a: 12, b: 15, c: 9, d: 10, format: "mc" } },
+    { skill: "arc-length-pi", params: { r: 12, deg: 150, format: "mc" } },
+    { skill: "circle-circumference", params: { r: 9 } },
+    { skill: "similar-side", params: { s1: 6, k: 4, known: 9, format: "mc" } },
+    { skill: "exponent-simplify", params: { a: 2, m: 7, n: 3 } },
+    { skill: "linear-solve-one", params: { a: 7, x: 6, b: 11, format: "grid" } }
+  ];
+
+  const PT2_M2_HARD_BLUEPRINT = [
+    { skill: "cubic-intercepts-sum", params: { root: 4 } },
+    { skill: "sampling-estimate", params: { N: 2400, n: 80, p: 35, org: "A school robotics club" } },
+    { skill: "unit-ribbon-meters", params: { L: 36, W: 24 } },
+    { skill: "supplementary-angles", params: { c1: 2, c2: 7 } },
+    { skill: "linear-before-time", params: { m: 6, b: 120, k: 5, item: "seedlings in a greenhouse tray", when: "midday" } },
+    { skill: "no-real-solution-linear", params: { a: 4, p: 9, q: 3 } },
+    { skill: "plug-into-function", params: { k: 5, n: 3 } },
+    { skill: "exponential-growth-compound", params: { P0: 500, r: 6, year: 2018, noun: "monthly visitors to a trail blog" } },
+    { skill: "percent-inequality", params: { p: 12, q: 5, k: 35 } },
+    { skill: "abs-equation", params: { a: 3, b: 12, c: 6, format: "grid" } },
+    { skill: "line-parabola-diff", params: { r1: -2, r2: 5, A: -4, format: "mc" } },
+    { skill: "half-life", params: { M0: 960, h: 6, n: 4, format: "grid" } },
+    { skill: "regression-predict", params: { m: 2.5, b: 18, x: 14, format: "grid" } },
+    { skill: "circle-chord-right-angle", params: { h: -2, k: 5, a: 3, n: 16 } },
+    { skill: "factoring-find-r", params: { m: 7 } },
+    { skill: "function-shift", params: { x1: 2, y1: 9, x2: 6, y2: 1, h: 3, v: -4, format: "mc" } },
+    { skill: "trig-complement", params: { p: 20, q: 29, format: "mc" } },
+    { skill: "triangle-in-triangle", params: { a: 9, t: 4 } },
+    { skill: "custom-regressions", params: { p: 4, other: 21 } },
+    { skill: "two-ways-factor", params: {} },
+    { skill: "infinite-systems-ratio", params: { a: 2, b: 5, c: 3, d: 4, lam: 20, n: 7, e: 3 } },
+    { skill: "extracting-key-info", params: { Va: 120, Ha: 4, k: 3, j: 2, Hb: 5 } }
+  ];
+
+  const PT2_M2_STANDARD_BLUEPRINT = [
+    { skill: "ratio-equivalent", params: { a: 3, b: 7, k: 5, leftName: "blue tiles", rightName: "white tiles", format: "grid" } },
+    { skill: "inequality-remaining", params: { M: 6, extra: 15, name: "Dario", goal: "pages edited before the zine is printed", unit: "additional pages" } },
+    { skill: "exp-y-intercept", params: { a: 4, b: 5, fn: "f" } },
+    { skill: "linear-plus-extra", params: { k: 6, c: 5, item: "candle", stuff: "wax", unit: "ounces", extraWhy: "to coat the wick" } },
+    { skill: "intercept-meaning", params: { m: 8, b: 15, name: "Jonah", item: "trail miles logged", time: "weeks" } },
+    { skill: "right-trig-tan", params: { triple: [20, 21, 29] } },
+    { skill: "rectangle-area", params: { L: 11, W: 9, format: "grid" } },
+    { skill: "parallel-at-least-one", params: { m: 3, c: 8 } },
+    { skill: "systems-find-kx", params: { x: 4, y: 7, format: "grid" } },
+    { skill: "mean-data", params: { vals: [3, 6, 8, 8, 10, 15], format: "mc" } },
+    { skill: "two-way-probability", params: { a: 14, b: 9, c: 6, d: 12, format: "grid" } },
+    { skill: "circle-circumference", params: { r: 6 } },
+    { skill: "similar-side", params: { s1: 4, k: 5, known: 9, format: "mc" } },
+    { skill: "exponent-simplify", params: { a: 2, m: 7, n: 3 } },
+    { skill: "linear-solve-one", params: { a: 7, x: 6, b: 9, format: "grid" } },
+    { skill: "sampling-estimate", params: { N: 1500, n: 50, p: 28, org: "A town library" } },
+    { skill: "unit-ribbon-meters", params: { L: 28, W: 20 } },
+    { skill: "plug-into-function", params: { k: 6, n: 2 } },
+    { skill: "percent-up-down", params: { n: 300, P: 50, Q: 20, noun: "followers of a gardening page" } },
+    { skill: "vertex-form-min", params: { r: 4, span: 6, c: 11 } },
+    { skill: "linear-graph-solve", params: { yint: 10, xint: 2, v: 5, format: "grid" } },
+    { skill: "cylinder-height", params: { r: 3, h: 7, format: "mc" } }
+  ];
+
   const PT1_M2_STANDARD_SKILLS = [
     "ratio-equivalent", "inequality-remaining", "exp-y-intercept", "linear-plus-extra",
     "intercept-meaning", "right-trig-tan", "rectangle-area", "parallel-at-least-one",
@@ -2981,6 +3244,8 @@
     "unit-ribbon-meters", "plug-into-function", "percent-up-down", "vertex-form-min",
     "linear-graph-solve", "exotic-equivalent"
   ];
+  const PT1_M2_STANDARD_FORMATS = { "mean-data": "mc", "similar-side": "mc", "two-way-probability": "grid" };
+
 
   function questionsFromBlueprint(blueprint, baseSeed) {
     return blueprint.map(function (row, i) {
@@ -3000,6 +3265,11 @@
     if (testId === 1 && module === 2 && kind === "hard") {
       return { testId: 1, module: 2, kind: "hard", seed: seed, questions: questionsFromBlueprint(PT1_M2_HARD_BLUEPRINT, 120000), durationSec: 35 * 60 };
     }
+    if (testId === 2) {
+      const bpl = module === 1 ? PT2_M1_BLUEPRINT : (kind === "hard" ? PT2_M2_HARD_BLUEPRINT : PT2_M2_STANDARD_BLUEPRINT);
+      const base = module === 1 ? 210000 : (kind === "hard" ? 220000 : 230000);
+      return { testId: 2, module: module, kind: module === 1 ? "standard" : kind, seed: seed, questions: questionsFromBlueprint(bpl, base), durationSec: 35 * 60 };
+    }
     const rng = makeRng(seed >>> 0 || 1);
     let skills;
     if (testId === 1 && module === 2) {
@@ -3016,7 +3286,8 @@
     const questions = [];
     for (let i = 0; i < 22; i++) {
       const qSeed = irand(rng, 1, 1e9);
-      questions.push(generateSkill(skills[i], qSeed));
+      const fmt = (testId === 1 && module === 2) ? PT1_M2_STANDARD_FORMATS[skills[i]] : null;
+      questions.push(generateSkill(skills[i], qSeed, fmt ? { format: fmt } : {}));
     }
     return { testId: testId, module: module, kind: kind, seed: seed, questions: questions, durationSec: 35 * 60 };
   }
